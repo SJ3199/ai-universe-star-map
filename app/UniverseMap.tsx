@@ -1,0 +1,2488 @@
+"use client";
+
+import { FormEvent, PointerEvent, WheelEvent, useEffect, useMemo, useRef, useState } from "react";
+
+type EntityType = "model" | "application" | "platform";
+type RelationType = "built_on" | "competes_with" | "similar_to" | "owned_by" | "integrates_with";
+type LensId = "all" | "model" | "application" | "platform" | "coding" | "multimodal" | "image" | "video" | "agent";
+
+type NodeItem = {
+  id: string;
+  name: string;
+  type: EntityType;
+  galaxy: string;
+  aliases: string[];
+  x: number;
+  y: number;
+  z: number;
+  mag: number;
+  temp: number;
+  capabilities: string[];
+  summary: string;
+  bestFor: string;
+  pros: string[];
+  cons: string[];
+};
+
+type Relation = {
+  source: string;
+  target: string;
+  type: RelationType;
+};
+
+type Camera = {
+  yaw: number;
+  pitch: number;
+  zoom: number;
+};
+
+type Point2D = {
+  x: number;
+  y: number;
+  scale: number;
+  depth: number;
+  visible: boolean;
+};
+
+type SpaceStar = {
+  x: number;
+  y: number;
+  z: number;
+  size: number;
+  alpha: number;
+  color: string;
+  twinkle: number;
+};
+
+type StarForm = "solar" | "flame" | "mist" | "water" | "crystal";
+
+type StarAppearance = {
+  form: StarForm;
+  seed: number;
+  primary: string;
+  accent: string;
+  variant: number;
+  textureScale: number;
+  textureWarp: number;
+  asymmetry: number;
+  rotationSpeed: number;
+  detailCount: number;
+};
+
+type ResourceLink = {
+  label: string;
+  url: string;
+};
+
+const MIN_ZOOM = 0.58;
+const MAX_ZOOM = 2.55;
+const CAMERA_DISTANCE = 1900;
+const FOCAL_LENGTH = 980;
+const INTRO_MS = 5200;
+const GRID_WAVE_PERIOD = 20;
+const HOME_ZOOM = 0.92;
+const DETAIL_EXIT_ZOOM = HOME_ZOOM + 0.06;
+const DETAIL_ENTRY_ZOOM = 2.12;
+const DETAIL_SNAP_OUT_ZOOM = DETAIL_ENTRY_ZOOM - 0.22;
+
+const typeLabels: Record<EntityType, string> = {
+  model: "模型",
+  application: "应用",
+  platform: "平台",
+};
+
+const relationLabels: Record<RelationType, string> = {
+  built_on: "基于",
+  competes_with: "竞品",
+  similar_to: "相似",
+  owned_by: "所属",
+  integrates_with: "集成",
+};
+
+const lenses: Array<{ id: LensId; label: string }> = [
+  { id: "all", label: "全部" },
+  { id: "model", label: "模型" },
+  { id: "application", label: "应用" },
+  { id: "platform", label: "平台" },
+  { id: "coding", label: "编程" },
+  { id: "multimodal", label: "多模态" },
+  { id: "image", label: "图像" },
+  { id: "video", label: "视频" },
+  { id: "agent", label: "Agent" },
+];
+
+const nodes: NodeItem[] = [
+  {
+    id: "chatgpt",
+    name: "ChatGPT",
+    type: "model",
+    galaxy: "OpenAI",
+    aliases: ["gpt", "openai"],
+    x: 260,
+    y: -120,
+    z: 220,
+    mag: 9.4,
+    temp: 9500,
+    capabilities: ["text", "coding", "image", "multimodal"],
+    summary: "多模态通用 AI 助手，覆盖对话、图像、文本、代码和复杂工作流。",
+    bestFor: "通用对话、图像理解、文本生成、编程和任务拆解。",
+    pros: ["综合能力强", "交互体验成熟", "适合跨任务协作"],
+    cons: ["高阶能力依赖模型选择", "实时信息需要来源核对"],
+  },
+  {
+    id: "sora",
+    name: "Sora",
+    type: "model",
+    galaxy: "OpenAI",
+    aliases: ["openai video"],
+    x: -760,
+    y: -36,
+    z: 145,
+    mag: 7.3,
+    temp: 5600,
+    capabilities: ["video", "multimodal"],
+    summary: "面向视频生成和视觉叙事的模型方向。",
+    bestFor: "视频概念、动态镜头和视觉故事草案。",
+    pros: ["视频生成心智强", "视觉叙事能力突出", "适合创意探索"],
+    cons: ["生产级流程仍需剪辑", "控制和版权边界需要谨慎"],
+  },
+  {
+    id: "deepseek",
+    name: "DeepSeek",
+    type: "model",
+    galaxy: "DeepSeek",
+    aliases: ["deepseek r1", "deepseek v3"],
+    x: 330,
+    y: -330,
+    z: -360,
+    mag: 8.8,
+    temp: 8200,
+    capabilities: ["text", "coding"],
+    summary: "以推理、代码和中文技术语境出圈的模型家族。",
+    bestFor: "推理、代码辅助、中文技术问答和私有化方案评估。",
+    pros: ["推理性价比突出", "中文技术语境友好", "社区讨论度高"],
+    cons: ["版本差异较大", "产品生态仍在快速变化"],
+  },
+  {
+    id: "doubao",
+    name: "豆包",
+    type: "model",
+    galaxy: "字节",
+    aliases: ["doubao", "bytedance", "字节"],
+    x: 230,
+    y: 220,
+    z: 285,
+    mag: 7.7,
+    temp: 5200,
+    capabilities: ["text", "multimodal"],
+    summary: "字节系面向中文对话、创作和办公场景的 AI 入口。",
+    bestFor: "中文对话、内容创作、日常办公和移动端使用。",
+    pros: ["中文产品体验自然", "消费级入口清晰", "内容场景覆盖广"],
+    cons: ["开发者生态辨识度仍需强化", "模型细节不够透明"],
+  },
+  {
+    id: "claude",
+    name: "Claude",
+    type: "model",
+    galaxy: "Anthropic",
+    aliases: ["anthropic"],
+    x: -110,
+    y: -410,
+    z: -150,
+    mag: 8.1,
+    temp: 6600,
+    capabilities: ["text", "coding"],
+    summary: "重视长文本、写作质量和稳健对话体验的通用模型。",
+    bestFor: "长文档理解、写作润色、产品分析和代码解释。",
+    pros: ["长文本处理体验好", "语言表达稳定", "适合分析型任务"],
+    cons: ["生态入口相对集中", "部分地区和集成场景受限"],
+  },
+  {
+    id: "gemini",
+    name: "Gemini",
+    type: "model",
+    galaxy: "Google",
+    aliases: ["google", "google ai"],
+    x: 650,
+    y: -120,
+    z: -180,
+    mag: 8.0,
+    temp: 9200,
+    capabilities: ["text", "image", "multimodal"],
+    summary: "Google 生态中的多模态模型和生产力入口。",
+    bestFor: "搜索增强、办公生态、图像理解和长上下文任务。",
+    pros: ["Google 生态联动强", "多模态方向明确", "检索场景自然"],
+    cons: ["不同入口体验不完全一致", "国内访问和生态适配需考虑"],
+  },
+  {
+    id: "qwen",
+    name: "通义千问",
+    type: "model",
+    galaxy: "阿里",
+    aliases: ["qwen", "aliyun"],
+    x: 520,
+    y: 260,
+    z: 120,
+    mag: 7.6,
+    temp: 7800,
+    capabilities: ["text", "coding", "multimodal"],
+    summary: "阿里云生态下的通用与开源模型家族。",
+    bestFor: "企业应用、中文任务、开源模型部署和云服务集成。",
+    pros: ["开源模型线丰富", "云服务结合紧密", "中文场景友好"],
+    cons: ["产品入口较多", "选择成本偏高"],
+  },
+  {
+    id: "kimi",
+    name: "Kimi",
+    type: "model",
+    galaxy: "Moonshot",
+    aliases: ["moonshot", "月之暗面"],
+    x: -255,
+    y: 340,
+    z: 420,
+    mag: 7.0,
+    temp: 7000,
+    capabilities: ["text"],
+    summary: "以长文本阅读和中文资料处理出圈的 AI 助手。",
+    bestFor: "文档阅读、资料总结、中文问答和研究辅助。",
+    pros: ["长文档场景清晰", "中文资料处理顺手", "上手门槛低"],
+    cons: ["能力边界随版本变化", "复杂多模态场景辨识度较弱"],
+  },
+  {
+    id: "openclaw",
+    name: "OpenClaw",
+    type: "platform",
+    galaxy: "OpenClaw",
+    aliases: ["claw"],
+    x: -132,
+    y: 62,
+    z: -56,
+    mag: 7.9,
+    temp: 4700,
+    capabilities: ["coding", "agent"],
+    summary: "承载 AI 前端图形化开发体验的底层平台星体。",
+    bestFor: "可视化前端生成、组件化搭建和 AI 开发工具底座。",
+    pros: ["适合形成开发生态", "可承载图形化工具", "关系结构清晰"],
+    cons: ["生态成熟度决定上层产品上限", "需要持续积累插件和模板"],
+  },
+  {
+    id: "clawx",
+    name: "ClawX",
+    type: "application",
+    galaxy: "OpenClaw",
+    aliases: ["claw x"],
+    x: 118,
+    y: 84,
+    z: 86,
+    mag: 6.8,
+    temp: 7600,
+    capabilities: ["coding", "agent"],
+    summary: "基于 OpenClaw 的前端图形化 AI 开发软件。",
+    bestFor: "把前端页面、组件和交互用可视化方式生成与调整。",
+    pros: ["图形化友好", "适合前端可视化开发", "与 OpenClaw 关系明确"],
+    cons: ["复杂工程能力取决于底层平台", "需要清晰的模板和组件生态"],
+  },
+  {
+    id: "cursor",
+    name: "Cursor",
+    type: "application",
+    galaxy: "编程工具",
+    aliases: ["ai ide"],
+    x: -200,
+    y: 170,
+    z: 185,
+    mag: 7.3,
+    temp: 8500,
+    capabilities: ["coding", "agent"],
+    summary: "面向代码编辑器场景的 AI 编程工具。",
+    bestFor: "工程代码生成、代码库理解、局部重构和开发协作。",
+    pros: ["开发者心智强", "代码上下文体验好", "上手路径清晰"],
+    cons: ["更偏代码用户", "视觉化搭建不是核心表达"],
+  },
+  {
+    id: "windsurf",
+    name: "Windsurf",
+    type: "application",
+    galaxy: "编程工具",
+    aliases: ["codeium"],
+    x: -290,
+    y: 98,
+    z: 275,
+    mag: 6.5,
+    temp: 7200,
+    capabilities: ["coding", "agent"],
+    summary: "面向开发者的 AI 编程与代码协作工具。",
+    bestFor: "代码编辑、项目理解和 AI 辅助开发流程。",
+    pros: ["开发流程贴近 IDE", "协作式编码体验明确", "适合工程用户"],
+    cons: ["同类工具差异需通过场景体现", "非开发者门槛较高"],
+  },
+  {
+    id: "v0",
+    name: "v0",
+    type: "application",
+    galaxy: "前端生成",
+    aliases: ["vercel", "ui generation"],
+    x: 190,
+    y: 24,
+    z: -110,
+    mag: 6.9,
+    temp: 7800,
+    capabilities: ["coding", "image"],
+    summary: "偏 UI 与前端页面生成的 AI 产品形态。",
+    bestFor: "快速生成界面原型、组件草稿和前端页面起点。",
+    pros: ["界面生成速度快", "适合原型阶段", "前端场景聚焦"],
+    cons: ["完整工程落地仍需开发判断", "复杂业务交互需要二次设计"],
+  },
+  {
+    id: "perplexity",
+    name: "Perplexity",
+    type: "application",
+    galaxy: "搜索增强",
+    aliases: ["answer engine"],
+    x: -485,
+    y: 170,
+    z: -80,
+    mag: 6.9,
+    temp: 7000,
+    capabilities: ["text", "agent"],
+    summary: "强调带来源回答的信息检索型 AI 产品。",
+    bestFor: "资料查找、信息核对和研究问题的快速入口。",
+    pros: ["来源感强", "适合研究型搜索", "回答结构清晰"],
+    cons: ["深度创作不是核心优势", "来源质量仍需用户判断"],
+  },
+  {
+    id: "midjourney",
+    name: "Midjourney",
+    type: "application",
+    galaxy: "图像生成",
+    aliases: ["image ai"],
+    x: -360,
+    y: -55,
+    z: 250,
+    mag: 7.1,
+    temp: 4300,
+    capabilities: ["image"],
+    summary: "以审美表现和风格化图像生成著称的创作工具。",
+    bestFor: "视觉概念、海报、氛围图和艺术风格探索。",
+    pros: ["图像美感强", "风格表达突出", "创意探索效率高"],
+    cons: ["工作流相对独立", "精确编辑和工程集成需额外工具"],
+  },
+  {
+    id: "llama",
+    name: "Llama",
+    type: "model",
+    galaxy: "Meta",
+    aliases: ["meta ai"],
+    x: 410,
+    y: 55,
+    z: 360,
+    mag: 7.4,
+    temp: 7200,
+    capabilities: ["text", "coding"],
+    summary: "Meta 推动的开放权重模型家族之一。",
+    bestFor: "本地部署、模型微调和开源生态实验。",
+    pros: ["社区生态大", "部署方式灵活", "适合二次开发"],
+    cons: ["产品级体验需要额外工程", "效果依赖版本和部署方式"],
+  },
+  {
+    id: "langchain",
+    name: "LangChain",
+    type: "platform",
+    galaxy: "Agent 框架",
+    aliases: ["agent framework"],
+    x: -38,
+    y: -205,
+    z: 310,
+    mag: 6.6,
+    temp: 5000,
+    capabilities: ["agent", "coding"],
+    summary: "构建 LLM 应用、Agent 和工具调用流程的开发平台。",
+    bestFor: "RAG、Agent、工具调用和模型应用编排。",
+    pros: ["生态成熟", "集成丰富", "开发者认知高"],
+    cons: ["抽象层较多", "复杂应用需要架构判断"],
+  },
+  {
+    id: "llamaindex",
+    name: "LlamaIndex",
+    type: "platform",
+    galaxy: "Agent 框架",
+    aliases: ["rag"],
+    x: 90,
+    y: -158,
+    z: 390,
+    mag: 6.2,
+    temp: 5200,
+    capabilities: ["agent", "text"],
+    summary: "围绕数据连接、检索增强和知识应用的 LLM 平台。",
+    bestFor: "文档知识库、RAG 和企业内部数据问答。",
+    pros: ["知识连接场景明确", "适合 RAG 项目", "生态插件多"],
+    cons: ["最终质量依赖数据治理", "需要配合评测流程"],
+  },
+  {
+    id: "grok",
+    name: "Grok",
+    type: "model",
+    galaxy: "xAI",
+    aliases: ["xai"],
+    x: 790,
+    y: -290,
+    z: 520,
+    mag: 7.5,
+    temp: 9800,
+    capabilities: ["text", "coding", "multimodal"],
+    summary: "面向实时信息、对话和推理场景的通用模型家族。",
+    bestFor: "实时话题、通用问答、代码辅助和开放式探索。",
+    pros: ["实时信息入口鲜明", "对话风格直接", "覆盖通用任务"],
+    cons: ["事实仍需交叉核验", "不同入口体验有差异"],
+  },
+  {
+    id: "mistral",
+    name: "Mistral",
+    type: "model",
+    galaxy: "Mistral AI",
+    aliases: ["mixtral", "le chat"],
+    x: 860,
+    y: 120,
+    z: -220,
+    mag: 7.2,
+    temp: 8700,
+    capabilities: ["text", "coding"],
+    summary: "欧洲 AI 团队构建的通用与开放模型家族。",
+    bestFor: "开放模型部署、企业实验和开发者工作流。",
+    pros: ["开放生态友好", "模型选择灵活", "适合工程集成"],
+    cons: ["产品入口相对分散", "版本选择需要判断"],
+  },
+  {
+    id: "glm",
+    name: "GLM",
+    type: "model",
+    galaxy: "智谱",
+    aliases: ["chatglm", "zhipu"],
+    x: -800,
+    y: 260,
+    z: 520,
+    mag: 7.0,
+    temp: 7600,
+    capabilities: ["text", "coding", "multimodal"],
+    summary: "覆盖中文对话、推理和开发者 API 场景的模型家族。",
+    bestFor: "中文问答、知识工作和企业 API 集成。",
+    pros: ["中文体验自然", "开发接口完整", "场景覆盖逐步扩展"],
+    cons: ["版本迭代较快", "复杂任务仍需评测"],
+  },
+  {
+    id: "runway",
+    name: "Runway",
+    type: "application",
+    galaxy: "视频生成",
+    aliases: ["gen video", "creative ai"],
+    x: -640,
+    y: -350,
+    z: 720,
+    mag: 7.0,
+    temp: 4600,
+    capabilities: ["video", "image"],
+    summary: "面向创意团队的视频生成、编辑和视觉实验平台。",
+    bestFor: "分镜探索、短片素材、视觉特效和广告概念。",
+    pros: ["视频创作入口成熟", "视觉工具链完整", "适合快速试错"],
+    cons: ["精确镜头控制仍有限", "生产流程需要人工整理"],
+  },
+  {
+    id: "comfyui",
+    name: "ComfyUI",
+    type: "application",
+    galaxy: "生成工作流",
+    aliases: ["stable diffusion", "node workflow"],
+    x: 620,
+    y: -280,
+    z: 740,
+    mag: 6.6,
+    temp: 5000,
+    capabilities: ["image", "video", "coding"],
+    summary: "以节点工作流组织图像与视频生成的创作工具。",
+    bestFor: "扩散模型编排、可复用工作流和本地生成实验。",
+    pros: ["流程可视化", "插件生态丰富", "控制粒度高"],
+    cons: ["学习曲线较陡", "工作流维护成本高"],
+  },
+  {
+    id: "elevenlabs",
+    name: "ElevenLabs",
+    type: "application",
+    galaxy: "声音生成",
+    aliases: ["voice ai", "speech"],
+    x: -920,
+    y: -20,
+    z: -420,
+    mag: 6.8,
+    temp: 4200,
+    capabilities: ["text", "multimodal"],
+    summary: "专注语音生成、配音和声音内容工作流的 AI 应用。",
+    bestFor: "配音、播客、角色声音和多语言音频内容。",
+    pros: ["声音表现力强", "创作入口清晰", "适合内容生产"],
+    cons: ["声音版权需要重视", "复杂制作仍需后期工具"],
+  },
+  {
+    id: "replit",
+    name: "Replit",
+    type: "application",
+    galaxy: "开发协作",
+    aliases: ["replit agent", "cloud ide"],
+    x: -530,
+    y: 350,
+    z: -520,
+    mag: 6.5,
+    temp: 8400,
+    capabilities: ["coding", "agent"],
+    summary: "把浏览器开发环境、协作和 Agent 编程结合起来的产品。",
+    bestFor: "快速原型、轻量应用和从想法到部署的尝试。",
+    pros: ["上手门槛低", "开发与部署连贯", "适合快速验证"],
+    cons: ["大型工程需要迁移", "复杂架构仍需人工把控"],
+  },
+  {
+    id: "lovable",
+    name: "Lovable",
+    type: "application",
+    galaxy: "前端生成",
+    aliases: ["app builder", "prompt to app"],
+    x: 300,
+    y: 520,
+    z: -470,
+    mag: 6.4,
+    temp: 7900,
+    capabilities: ["coding", "agent"],
+    summary: "通过自然语言快速生成应用原型和产品界面的开发工具。",
+    bestFor: "产品概念、界面原型和早期全栈验证。",
+    pros: ["从描述到界面很快", "适合产品探索", "交互反馈直接"],
+    cons: ["生产级工程仍需整理", "复杂需求需要分步约束"],
+  },
+  {
+    id: "ollama",
+    name: "Ollama",
+    type: "platform",
+    galaxy: "本地模型",
+    aliases: ["local llm", "llama runner"],
+    x: 430,
+    y: -520,
+    z: 260,
+    mag: 6.9,
+    temp: 4800,
+    capabilities: ["coding", "agent"],
+    summary: "让开发者更容易在本地运行和管理开放模型的工具平台。",
+    bestFor: "本地推理、隐私敏感任务和模型实验。",
+    pros: ["本地运行简单", "适合快速试验", "开发者工具链清晰"],
+    cons: ["性能受本地硬件影响", "模型能力依赖具体权重"],
+  },
+  {
+    id: "huggingface",
+    name: "Hugging Face",
+    type: "platform",
+    galaxy: "开放生态",
+    aliases: ["hf", "model hub"],
+    x: 1000,
+    y: 160,
+    z: 740,
+    mag: 7.2,
+    temp: 5600,
+    capabilities: ["coding", "multimodal", "agent"],
+    summary: "连接模型、数据集、推理服务和开源社区的 AI 平台。",
+    bestFor: "寻找模型、数据集实验和开源 AI 工程。",
+    pros: ["生态覆盖广", "开放资源集中", "适合研究与工程衔接"],
+    cons: ["资源质量差异大", "选择和部署需要经验"],
+  },
+  {
+    id: "n8n",
+    name: "n8n",
+    type: "platform",
+    galaxy: "自动化编排",
+    aliases: ["workflow automation", "agent workflow"],
+    x: -850,
+    y: 460,
+    z: 160,
+    mag: 6.6,
+    temp: 5100,
+    capabilities: ["agent", "coding"],
+    summary: "用可视化工作流连接模型、工具和业务系统的自动化平台。",
+    bestFor: "Agent 流程、业务自动化和多服务连接。",
+    pros: ["连接器丰富", "流程可视化", "适合自动化落地"],
+    cons: ["复杂流程需要治理", "稳定性依赖外部服务"],
+  },
+  {
+    id: "microsoft-copilot",
+    name: "Microsoft Copilot",
+    type: "application",
+    galaxy: "Microsoft",
+    aliases: ["copilot", "microsoft ai"],
+    x: -720,
+    y: -500,
+    z: 280,
+    mag: 7.8,
+    temp: 8500,
+    capabilities: ["text", "coding", "image", "multimodal"],
+    summary: "嵌入 Microsoft 生产力与搜索生态的通用 AI 助手。",
+    bestFor: "办公协作、信息整理、搜索问答和日常生产力。",
+    pros: ["办公生态连接紧密", "入口覆盖面广", "适合日常任务"],
+    cons: ["不同入口能力有差异", "部分能力依赖订阅与地区"],
+  },
+  {
+    id: "github-copilot",
+    name: "GitHub Copilot",
+    type: "application",
+    galaxy: "GitHub",
+    aliases: ["copilot coding", "github ai"],
+    x: -510,
+    y: 75,
+    z: 670,
+    mag: 7.9,
+    temp: 8800,
+    capabilities: ["coding", "agent"],
+    summary: "面向软件开发流程的 AI 编程助手，连接编辑器与代码仓库。",
+    bestFor: "代码补全、代码解释、测试生成和开发协作。",
+    pros: ["开发者覆盖面广", "编辑器集成成熟", "贴近真实代码上下文"],
+    cons: ["输出仍需审查", "复杂架构需要人工判断"],
+  },
+  {
+    id: "meta-ai",
+    name: "Meta AI",
+    type: "application",
+    galaxy: "Meta",
+    aliases: ["meta assistant", "facebook ai"],
+    x: 930,
+    y: -130,
+    z: 250,
+    mag: 7.7,
+    temp: 8200,
+    capabilities: ["text", "image", "multimodal"],
+    summary: "连接 Meta 社交产品与 Llama 生态的通用 AI 助手。",
+    bestFor: "日常问答、内容创作、图像生成和社交场景辅助。",
+    pros: ["社交入口自然", "Llama 生态连接", "适合轻量日常使用"],
+    cons: ["不同地区开放能力不同", "专业工作流仍需外部工具"],
+  },
+  {
+    id: "poe",
+    name: "Poe",
+    type: "application",
+    galaxy: "Quora",
+    aliases: ["multi model chat", "quora ai"],
+    x: -1120,
+    y: 90,
+    z: 650,
+    mag: 7.0,
+    temp: 6900,
+    capabilities: ["text", "image", "coding"],
+    summary: "聚合多家模型与用户自定义机器人的 AI 对话平台。",
+    bestFor: "模型横向体验、机器人探索和轻量创作。",
+    pros: ["模型入口集中", "切换体验直接", "社区机器人丰富"],
+    cons: ["不同模型额度不同", "深度工作流需要自行组织"],
+  },
+  {
+    id: "character-ai",
+    name: "Character.AI",
+    type: "application",
+    galaxy: "Character.AI",
+    aliases: ["character ai", "ai characters"],
+    x: -980,
+    y: -240,
+    z: -360,
+    mag: 7.1,
+    temp: 6100,
+    capabilities: ["text", "agent"],
+    summary: "围绕角色人格与连续对话体验构建的消费级 AI 应用。",
+    bestFor: "角色扮演、陪伴式对话和互动故事。",
+    pros: ["角色体验鲜明", "社区内容活跃", "上手门槛低"],
+    cons: ["事实可靠性不是核心目标", "复杂生产力任务有限"],
+  },
+  {
+    id: "notion-ai",
+    name: "Notion AI",
+    type: "application",
+    galaxy: "Notion",
+    aliases: ["notion assistant", "workspace ai"],
+    x: -650,
+    y: 430,
+    z: 180,
+    mag: 6.9,
+    temp: 7200,
+    capabilities: ["text", "agent"],
+    summary: "嵌入工作区与知识库的写作、总结和检索助手。",
+    bestFor: "会议纪要、知识整理、项目文档和团队协作。",
+    pros: ["工作区上下文自然", "文档体验统一", "适合团队知识管理"],
+    cons: ["能力依赖工作区结构", "专业推理仍需更强模型"],
+  },
+  {
+    id: "canva-ai",
+    name: "Canva AI",
+    type: "application",
+    galaxy: "Canva",
+    aliases: ["magic studio", "canva magic"],
+    x: 720,
+    y: 430,
+    z: -360,
+    mag: 7.2,
+    temp: 7600,
+    capabilities: ["image", "text", "multimodal"],
+    summary: "把生成式 AI 融入大众设计、模板和内容生产的创作套件。",
+    bestFor: "海报、演示文稿、社交内容和品牌视觉草稿。",
+    pros: ["设计入口普及", "模板与生成结合", "适合非专业用户"],
+    cons: ["精细控制不如专业工具", "复杂品牌系统需要人工调整"],
+  },
+  {
+    id: "capcut",
+    name: "CapCut",
+    type: "application",
+    galaxy: "ByteDance",
+    aliases: ["剪映", "video editor ai"],
+    x: 880,
+    y: -420,
+    z: 500,
+    mag: 7.5,
+    temp: 5700,
+    capabilities: ["video", "image", "text"],
+    summary: "面向大众短视频创作的剪辑与生成式内容工具。",
+    bestFor: "短视频剪辑、字幕、配乐和社交内容制作。",
+    pros: ["移动端使用普及", "短视频流程完整", "模板和自动化功能丰富"],
+    cons: ["专业后期控制有限", "内容风格容易趋同"],
+  },
+  {
+    id: "google-ai-studio",
+    name: "Google AI Studio",
+    type: "platform",
+    galaxy: "Google",
+    aliases: ["ai studio", "gemini studio"],
+    x: 980,
+    y: 280,
+    z: -120,
+    mag: 7.3,
+    temp: 9000,
+    capabilities: ["coding", "multimodal", "text"],
+    summary: "用于试验 Gemini 能力、提示词和 API 原型的开发平台。",
+    bestFor: "模型试用、提示词实验和轻量 API 原型。",
+    pros: ["上手速度快", "多模态实验直接", "连接 Google 模型生态"],
+    cons: ["生产级治理需要迁移", "平台能力持续变化"],
+  },
+  {
+    id: "vertex-ai",
+    name: "Vertex AI",
+    type: "platform",
+    galaxy: "Google Cloud",
+    aliases: ["google cloud ai", "gemini api"],
+    x: 1180,
+    y: -370,
+    z: -20,
+    mag: 7.0,
+    temp: 8600,
+    capabilities: ["coding", "multimodal", "agent"],
+    summary: "面向企业部署、评测和治理的 Google Cloud AI 平台。",
+    bestFor: "企业应用、模型部署、评测和数据连接。",
+    pros: ["云基础设施完整", "企业治理能力强", "模型与数据服务集中"],
+    cons: ["学习和配置成本较高", "更适合已有云团队"],
+  },
+  {
+    id: "azure-ai",
+    name: "Azure AI",
+    type: "platform",
+    galaxy: "Microsoft Azure",
+    aliases: ["azure openai", "microsoft azure ai"],
+    x: -1240,
+    y: 310,
+    z: -120,
+    mag: 7.1,
+    temp: 8400,
+    capabilities: ["coding", "multimodal", "agent"],
+    summary: "把模型、数据、搜索和企业治理连接起来的云端 AI 平台。",
+    bestFor: "企业应用、私有数据接入和生产级 AI 服务。",
+    pros: ["企业集成成熟", "安全治理选项丰富", "服务组合完整"],
+    cons: ["配置路径较多", "成本需要持续治理"],
+  },
+  {
+    id: "amazon-bedrock",
+    name: "Amazon Bedrock",
+    type: "platform",
+    galaxy: "AWS",
+    aliases: ["aws ai", "foundation models"],
+    x: 1200,
+    y: 470,
+    z: 380,
+    mag: 7.0,
+    temp: 7900,
+    capabilities: ["coding", "multimodal", "agent"],
+    summary: "在 AWS 中调用、评测和编排多家基础模型的企业平台。",
+    bestFor: "企业级模型接入、Agent 编排和云端生产部署。",
+    pros: ["模型选择范围广", "AWS 服务连接深入", "企业部署路径清晰"],
+    cons: ["云配置复杂度较高", "不同模型体验存在差异"],
+  },
+  {
+    id: "firefly",
+    name: "Adobe Firefly",
+    type: "application",
+    galaxy: "Adobe",
+    aliases: ["adobe ai", "creative cloud ai"],
+    x: -930,
+    y: -520,
+    z: 820,
+    mag: 7.0,
+    temp: 4700,
+    capabilities: ["image", "video", "text"],
+    summary: "面向商业创意流程并融入 Adobe 工作流的生成式内容工具。",
+    bestFor: "图像编辑、设计草稿、素材延展和品牌内容制作。",
+    pros: ["创意软件连接紧密", "编辑工作流完整", "适合商业设计流程"],
+    cons: ["高级创作仍需人工把控", "能力与订阅生态绑定"],
+  },
+  {
+    id: "suno",
+    name: "Suno",
+    type: "application",
+    galaxy: "音乐生成",
+    aliases: ["music ai", "song generator"],
+    x: -1200,
+    y: -150,
+    z: 900,
+    mag: 6.9,
+    temp: 4300,
+    capabilities: ["text", "multimodal"],
+    summary: "从文字描述生成歌曲、演唱和编曲草稿的创作应用。",
+    bestFor: "音乐灵感、短片配乐和歌曲小样制作。",
+    pros: ["创作反馈速度快", "适合灵感探索", "音乐入口直观"],
+    cons: ["成品仍需后期制作", "版权和商用边界需要确认"],
+  },
+  {
+    id: "stable-diffusion",
+    name: "Stable Diffusion",
+    type: "model",
+    galaxy: "Stability AI",
+    aliases: ["sdxl", "stable diffusion xl"],
+    x: 760,
+    y: -570,
+    z: 620,
+    mag: 7.3,
+    temp: 4600,
+    capabilities: ["image", "video", "coding"],
+    summary: "推动本地化与可定制图像生成生态的开放模型家族。",
+    bestFor: "本地图像生成、工作流定制和模型实验。",
+    pros: ["生态与插件丰富", "部署方式灵活", "可定制程度高"],
+    cons: ["配置学习成本较高", "输出质量依赖工作流和模型版本"],
+  },
+];
+
+const relations: Relation[] = [
+  { source: "clawx", target: "openclaw", type: "built_on" },
+  { source: "clawx", target: "cursor", type: "competes_with" },
+  { source: "clawx", target: "v0", type: "similar_to" },
+  { source: "cursor", target: "windsurf", type: "competes_with" },
+  { source: "sora", target: "chatgpt", type: "owned_by" },
+  { source: "chatgpt", target: "claude", type: "competes_with" },
+  { source: "chatgpt", target: "gemini", type: "competes_with" },
+  { source: "deepseek", target: "qwen", type: "similar_to" },
+  { source: "kimi", target: "claude", type: "similar_to" },
+  { source: "perplexity", target: "chatgpt", type: "competes_with" },
+  { source: "llama", target: "qwen", type: "similar_to" },
+  { source: "langchain", target: "llamaindex", type: "similar_to" },
+  { source: "langchain", target: "openclaw", type: "integrates_with" },
+  { source: "grok", target: "chatgpt", type: "competes_with" },
+  { source: "mistral", target: "llama", type: "similar_to" },
+  { source: "glm", target: "qwen", type: "similar_to" },
+  { source: "runway", target: "sora", type: "competes_with" },
+  { source: "comfyui", target: "midjourney", type: "similar_to" },
+  { source: "replit", target: "cursor", type: "competes_with" },
+  { source: "lovable", target: "v0", type: "similar_to" },
+  { source: "ollama", target: "llama", type: "integrates_with" },
+  { source: "huggingface", target: "llama", type: "integrates_with" },
+  { source: "n8n", target: "openclaw", type: "integrates_with" },
+  { source: "microsoft-copilot", target: "chatgpt", type: "competes_with" },
+  { source: "github-copilot", target: "cursor", type: "competes_with" },
+  { source: "github-copilot", target: "microsoft-copilot", type: "owned_by" },
+  { source: "meta-ai", target: "llama", type: "integrates_with" },
+  { source: "poe", target: "claude", type: "integrates_with" },
+  { source: "poe", target: "chatgpt", type: "integrates_with" },
+  { source: "character-ai", target: "claude", type: "similar_to" },
+  { source: "notion-ai", target: "chatgpt", type: "integrates_with" },
+  { source: "canva-ai", target: "midjourney", type: "competes_with" },
+  { source: "capcut", target: "doubao", type: "owned_by" },
+  { source: "google-ai-studio", target: "gemini", type: "integrates_with" },
+  { source: "vertex-ai", target: "gemini", type: "owned_by" },
+  { source: "azure-ai", target: "chatgpt", type: "integrates_with" },
+  { source: "amazon-bedrock", target: "claude", type: "integrates_with" },
+  { source: "amazon-bedrock", target: "llama", type: "integrates_with" },
+  { source: "firefly", target: "midjourney", type: "competes_with" },
+  { source: "suno", target: "chatgpt", type: "similar_to" },
+  { source: "stable-diffusion", target: "comfyui", type: "integrates_with" },
+  { source: "stable-diffusion", target: "huggingface", type: "integrates_with" },
+];
+
+const resourceLinks: Record<string, ResourceLink> = {
+  chatgpt: { label: "打开 ChatGPT 官网", url: "https://chatgpt.com/" },
+  sora: { label: "打开 Sora 官网", url: "https://sora.com/" },
+  deepseek: { label: "打开 DeepSeek 官网", url: "https://www.deepseek.com/" },
+  doubao: { label: "打开豆包官网", url: "https://www.doubao.com/" },
+  claude: { label: "打开 Claude 官网", url: "https://claude.ai/" },
+  gemini: { label: "打开 Gemini 官网", url: "https://gemini.google.com/" },
+  qwen: { label: "打开通义千问官网", url: "https://tongyi.aliyun.com/qianwen/" },
+  kimi: { label: "打开 Kimi 官网", url: "https://www.kimi.com/" },
+  openclaw: { label: "查看 OpenClaw 项目", url: "https://github.com/openclaw/openclaw" },
+  clawx: { label: "查看 ClawX 相关仓库", url: "https://github.com/search?q=ClawX&type=repositories" },
+  cursor: { label: "打开 Cursor 官网", url: "https://www.cursor.com/" },
+  windsurf: { label: "打开 Windsurf 官网", url: "https://windsurf.com/" },
+  v0: { label: "打开 v0 官网", url: "https://v0.dev/" },
+  perplexity: { label: "打开 Perplexity 官网", url: "https://www.perplexity.ai/" },
+  midjourney: { label: "打开 Midjourney 官网", url: "https://www.midjourney.com/" },
+  llama: { label: "打开 Llama 官网", url: "https://www.llama.com/" },
+  langchain: { label: "打开 LangChain 官网", url: "https://www.langchain.com/" },
+  llamaindex: { label: "打开 LlamaIndex 官网", url: "https://www.llamaindex.ai/" },
+  grok: { label: "打开 Grok 官网", url: "https://grok.com/" },
+  mistral: { label: "打开 Mistral 官网", url: "https://mistral.ai/" },
+  glm: { label: "打开 GLM 官网", url: "https://chatglm.cn/" },
+  runway: { label: "打开 Runway 官网", url: "https://runwayml.com/" },
+  comfyui: { label: "查看 ComfyUI 项目", url: "https://github.com/comfyanonymous/ComfyUI" },
+  elevenlabs: { label: "打开 ElevenLabs 官网", url: "https://elevenlabs.io/" },
+  replit: { label: "打开 Replit 官网", url: "https://replit.com/" },
+  lovable: { label: "打开 Lovable 官网", url: "https://lovable.dev/" },
+  ollama: { label: "打开 Ollama 官网", url: "https://ollama.com/" },
+  huggingface: { label: "打开 Hugging Face 官网", url: "https://huggingface.co/" },
+  n8n: { label: "打开 n8n 官网", url: "https://n8n.io/" },
+  "microsoft-copilot": { label: "打开 Microsoft Copilot", url: "https://copilot.microsoft.com/" },
+  "github-copilot": { label: "打开 GitHub Copilot", url: "https://github.com/features/copilot" },
+  "meta-ai": { label: "打开 Meta AI 官网", url: "https://www.meta.ai/" },
+  poe: { label: "打开 Poe 官网", url: "https://poe.com/" },
+  "character-ai": { label: "打开 Character.AI", url: "https://character.ai/" },
+  "notion-ai": { label: "查看 Notion AI", url: "https://www.notion.so/product/ai" },
+  "canva-ai": { label: "查看 Canva AI", url: "https://www.canva.com/ai-image-generator/" },
+  capcut: { label: "打开 CapCut 官网", url: "https://www.capcut.com/" },
+  "google-ai-studio": { label: "打开 Google AI Studio", url: "https://aistudio.google.com/" },
+  "vertex-ai": { label: "查看 Vertex AI", url: "https://cloud.google.com/vertex-ai" },
+  "azure-ai": { label: "查看 Azure AI", url: "https://azure.microsoft.com/products/ai-services" },
+  "amazon-bedrock": { label: "查看 Amazon Bedrock", url: "https://aws.amazon.com/bedrock/" },
+  firefly: { label: "打开 Adobe Firefly", url: "https://firefly.adobe.com/" },
+  suno: { label: "打开 Suno 官网", url: "https://suno.com/" },
+  "stable-diffusion": { label: "查看 Stable Diffusion", url: "https://stability.ai/stable-image" },
+};
+
+function clamp(value: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, value));
+}
+
+function normalizeAngle(value: number) {
+  return Math.atan2(Math.sin(value), Math.cos(value));
+}
+
+function lerp(current: number, target: number, speed: number) {
+  return current + (target - current) * speed;
+}
+
+function easeOutCubic(value: number) {
+  return 1 - Math.pow(1 - value, 3);
+}
+
+function colorByTemp(temp: number) {
+  if (temp > 9000) return "#c8e7ff";
+  if (temp > 7600) return "#f7fbff";
+  if (temp > 6200) return "#fff2be";
+  if (temp > 5000) return "#ffc571";
+  return "#ff9242";
+}
+
+function randomStarColor(seed: number) {
+  if (seed > 0.955) return "#ffba48";
+  if (seed > 0.87) return "#c6452f";
+  if (seed < 0.17) return "#4d67ff";
+  if (seed < 0.34) return "#9cc7ff";
+  return "#f4f7ff";
+}
+
+function hashNoise(x: number, y: number) {
+  const value = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
+  return value - Math.floor(value);
+}
+
+function smoothNoise(x: number, y: number) {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const tx = x - x0;
+  const ty = y - y0;
+  const sx = tx * tx * (3 - 2 * tx);
+  const sy = ty * ty * (3 - 2 * ty);
+  const a = hashNoise(x0, y0);
+  const b = hashNoise(x0 + 1, y0);
+  const c = hashNoise(x0, y0 + 1);
+  const d = hashNoise(x0 + 1, y0 + 1);
+  return lerp(lerp(a, b, sx), lerp(c, d, sx), sy);
+}
+
+function plasmaNoise(x: number, y: number) {
+  return smoothNoise(x * 2.8, y * 2.8) * 0.52 + smoothNoise(x * 7.2, y * 7.2) * 0.3 + smoothNoise(x * 17, y * 17) * 0.18;
+}
+
+function stableHash(value: string) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+const starAppearanceCache = new Map<string, StarAppearance>();
+function getStarAppearance(node: NodeItem): StarAppearance {
+  const cached = starAppearanceCache.get(node.id);
+  if (cached) return cached;
+  const seed = stableHash(node.id);
+  const form = (["solar", "flame", "mist", "water", "crystal"] as StarForm[])[seed % 5];
+  const palettes: Record<StarForm, Array<Pick<StarAppearance, "primary" | "accent">>> = {
+    solar: [
+      { primary: "#ffb35f", accent: "#a9c4ff" },
+      { primary: "#ffd36b", accent: "#fff1c2" },
+      { primary: "#ff8b45", accent: "#ffd1a8" },
+      { primary: "#f7c3ff", accent: "#fff8e7" },
+    ],
+    flame: [
+      { primary: "#ff5d2e", accent: "#ffd28b" },
+      { primary: "#ff3d72", accent: "#ffc0d6" },
+      { primary: "#ff7f32", accent: "#fff0b2" },
+      { primary: "#d94cff", accent: "#ffb5e8" },
+    ],
+    mist: [
+      { primary: "#d9c9ff", accent: "#8db6ff" },
+      { primary: "#b6f0ff", accent: "#d8ffff" },
+      { primary: "#f0c8ff", accent: "#b79aff" },
+      { primary: "#c4ffd7", accent: "#a7d9ff" },
+    ],
+    water: [
+      { primary: "#4eb5ff", accent: "#d9f6ff" },
+      { primary: "#2ce1d1", accent: "#d3ffff" },
+      { primary: "#4d82ff", accent: "#d1dcff" },
+      { primary: "#7ad7ff", accent: "#f0fbff" },
+    ],
+    crystal: [
+      { primary: "#b96cff", accent: "#f3dcff" },
+      { primary: "#ff63c8", accent: "#ffe1f4" },
+      { primary: "#7e7bff", accent: "#d8d7ff" },
+      { primary: "#52d7ff", accent: "#dcffff" },
+    ],
+  };
+  const variant = (seed >>> 5) % palettes[form].length;
+  const direction = seed & 1 ? 1 : -1;
+  const baseSpeed = form === "flame" ? 0.12 : form === "water" ? 0.08 : form === "mist" ? 0.035 : 0.055;
+  const result = {
+    form,
+    seed,
+    variant,
+    ...palettes[form][variant],
+    textureScale: 0.72 + ((seed >>> 9) % 100) / 100 * 1.08,
+    textureWarp: 0.035 + ((seed >>> 16) % 100) / 100 * 0.16,
+    asymmetry: 0.02 + ((seed >>> 23) % 100) / 100 * 0.1,
+    rotationSpeed: baseSpeed * direction * (0.82 + ((seed >>> 12) % 100) / 100 * 0.34),
+    detailCount: 5 + ((seed >>> 20) % 6),
+  };
+  starAppearanceCache.set(node.id, result);
+  return result;
+}
+
+function matchesLens(node: NodeItem, lens: LensId) {
+  if (lens === "all") return true;
+  if (lens === "model" || lens === "application" || lens === "platform") return node.type === lens;
+  return node.capabilities.includes(lens);
+}
+
+function matchesQuery(node: NodeItem, query: string) {
+  const term = query.toLowerCase();
+  return [node.name, node.galaxy, ...node.aliases, ...node.capabilities].some((item) => item.toLowerCase().includes(term));
+}
+
+export function UniverseMap() {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const shellRef = useRef<HTMLElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const spaceStarsRef = useRef<SpaceStar[]>([]);
+  const introStartRef = useRef(0);
+  const cameraRef = useRef<Camera>({ yaw: -0.18, pitch: 0.05, zoom: 0.92 });
+  const targetCameraRef = useRef<Camera>({ yaw: -0.18, pitch: 0.05, zoom: 0.92 });
+  const dragRef = useRef({ active: false, x: 0, y: 0, yaw: 0, pitch: 0 });
+  const zoomHandleRef = useRef<HTMLSpanElement | null>(null);
+  const selectedRef = useRef<string | null>(null);
+  const lastSelectedRef = useRef<string | null>(null);
+  const hoveredRef = useRef<string | null>(null);
+  const labelOpacityRef = useRef<Record<string, number>>({});
+  const detailOpenRef = useRef(false);
+  const detailTransitionStartZoomRef = useRef<number | null>(null);
+  const detailSwitchRef = useRef<{ from: string; to: string; startedAt: number } | null>(null);
+  const detailSwitchTimerRef = useRef<number | null>(null);
+  const returnToNebulaRef = useRef(false);
+  const detailFadeTimerRef = useRef<number | null>(null);
+  const zoomDraggingRef = useRef(false);
+  const zoomSettleTimerRef = useRef<number | null>(null);
+  const detailPanelRef = useRef<HTMLElement | null>(null);
+  const detailScrollDragRef = useRef({ active: false, y: 0, scrollTop: 0 });
+  const detailTextureCache = useRef<Map<string, HTMLCanvasElement>>(new Map());
+  const lensRef = useRef<LensId>("all");
+  const queryRef = useRef("");
+  const userInteractedRef = useRef(false);
+  const relationFadeRef = useRef<Record<string, number>>({});
+  const [size, setSize] = useState({ width: 1280, height: 760 });
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [lens, setLens] = useState<LensId>("all");
+  const [query, setQuery] = useState("");
+  const [isEntering, setIsEntering] = useState(true);
+  const [detailOpen, setDetailOpen] = useState(false);
+  const [detailSwitching, setDetailSwitching] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), []);
+  const selectedNode = selectedId ? nodeMap.get(selectedId) : null;
+
+  useEffect(() => {
+    selectedRef.current = selectedId;
+    if (selectedId) lastSelectedRef.current = selectedId;
+  }, [selectedId]);
+
+  useEffect(() => {
+    hoveredRef.current = hoveredId;
+  }, [hoveredId]);
+
+  useEffect(() => {
+    lensRef.current = lens;
+  }, [lens]);
+
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
+
+  useEffect(() => {
+    detailOpenRef.current = detailOpen;
+  }, [detailOpen]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setIsEntering(false), Math.round(INTRO_MS * 0.7));
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    const shell = shellRef.current;
+    if (!shell) return;
+    const resize = () => {
+      const rect = shell.getBoundingClientRect();
+      setSize({ width: rect.width, height: rect.height });
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(shell);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    spaceStarsRef.current = createSpaceField(size.width, size.height);
+  }, [size]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const ctx = canvas?.getContext("2d", { alpha: false });
+    if (!canvas || !ctx) return;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.ceil(size.width * dpr);
+    canvas.height = Math.ceil(size.height * dpr);
+    canvas.style.width = `${size.width}px`;
+    canvas.style.height = `${size.height}px`;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    introStartRef.current = performance.now();
+    let last = performance.now();
+    const draw = (now: number) => {
+      const delta = Math.min((now - last) / 16.67, 2);
+      last = now;
+      const target = targetCameraRef.current;
+      const camera = cameraRef.current;
+
+      const driftYaw = Math.sin(now * 0.00009) * 0.00075 + Math.sin(now * 0.00017) * 0.00045;
+      const driftPitch = Math.cos(now * 0.00011) * 0.00048 + Math.sin(now * 0.00007) * 0.00032;
+      if (!dragRef.current.active) {
+        target.yaw += driftYaw * delta;
+        target.pitch = clamp(target.pitch + driftPitch * delta, -0.55, 0.55);
+      }
+
+      const angleEase = dragRef.current.active ? 0.42 : 0.075;
+      const zoomEase = dragRef.current.active ? 0.16 : 0.045;
+      camera.yaw = lerp(camera.yaw, target.yaw, angleEase);
+      camera.pitch = lerp(camera.pitch, target.pitch, angleEase);
+      camera.zoom = lerp(camera.zoom, target.zoom, zoomEase);
+      if (zoomHandleRef.current) {
+        const handleProgress = clamp((MAX_ZOOM - camera.zoom) / (MAX_ZOOM - MIN_ZOOM), 0, 1);
+        zoomHandleRef.current.style.top = `${handleProgress * 100}%`;
+      }
+      if (returnToNebulaRef.current && detailOpenRef.current && camera.zoom <= DETAIL_EXIT_ZOOM) {
+        returnToNebulaRef.current = false;
+        exitDetailToNebula();
+      }
+      const detailBlend = getDetailBlend();
+
+      const introLinear = clamp((now - introStartRef.current) / INTRO_MS, 0, 1);
+      const intro = easeOutCubic(introLinear);
+      const sceneScale = 0.12 + intro * 0.88;
+      const wobble = {
+        x: Math.sin(now * 0.00019) * 7 + Math.sin(now * 0.00031) * 3,
+        y: Math.cos(now * 0.00021) * 5 + Math.sin(now * 0.00013) * 3,
+        rotate: Math.sin(now * 0.00008) * 0.006 + Math.cos(now * 0.00015) * 0.003,
+      };
+
+      ctx.clearRect(0, 0, size.width, size.height);
+      drawSpace(ctx);
+      drawSpaceField(ctx, sceneScale, wobble, introLinear, now * 0.001);
+      const planeReveal = clamp((introLinear - 0.5) / 0.5, 0, 1);
+      drawGalaxyPlane(ctx, sceneScale, now * 0.001, (1 - detailBlend) * planeReveal);
+      drawRelations(ctx, sceneScale, wobble, 1 - detailBlend, now * 0.001, detailBlend);
+      drawAiStars(ctx, sceneScale, wobble, now * 0.001, detailBlend);
+      if (introLinear < 1) drawIntroWarp(ctx, introLinear, now * 0.001);
+
+      rafRef.current = requestAnimationFrame(draw);
+    };
+
+    rafRef.current = requestAnimationFrame(draw);
+    return () => {
+      if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    };
+  }, [nodeMap, size]);
+
+  function createSpaceField(width: number, height: number): SpaceStar[] {
+    let seed = 4217;
+    const random = () => {
+      seed = (seed * 1664525 + 1013904223) % 4294967296;
+      return seed / 4294967296;
+    };
+
+    const count = clamp(Math.round((width * height) / 130), 5600, 9200);
+    const field: SpaceStar[] = [];
+    for (let i = 0; i < count; i += 1) {
+      const theta = random() * Math.PI * 2;
+      const mode = random();
+      const disk = mode < 0.78;
+      const radius = disk
+        ? 70 + Math.pow(random(), mode < 0.52 ? 1.85 : 0.82) * (mode < 0.52 ? 2050 : 3400)
+        : 380 + Math.pow(random(), 0.72) * 3600;
+      let x = 0;
+      let y = 0;
+      let z = 0;
+      if (disk) {
+        const thickness = 80 + radius * 0.13;
+        y = (random() + random() + random() - 1.5) * thickness;
+        const flatten = 0.78 + random() * 0.22;
+        x = Math.cos(theta) * radius;
+        z = Math.sin(theta) * radius * flatten;
+      } else {
+        const phi = Math.acos(1 - random() * 2);
+        x = Math.sin(phi) * Math.cos(theta) * radius;
+        y = Math.cos(phi) * radius;
+        z = Math.sin(phi) * Math.sin(theta) * radius;
+      }
+      field.push({
+        x,
+        y,
+        z,
+        size: 0.28 + random() * (disk ? 0.88 : 0.68),
+        alpha: disk ? 0.22 + random() * 0.6 : 0.14 + random() * 0.48,
+        color: randomStarColor(random()),
+        twinkle: random() * Math.PI * 2,
+      });
+    }
+    return field;
+  }
+
+  function rotatePoint(x: number, y: number, z: number, camera = cameraRef.current) {
+    const cosY = Math.cos(camera.yaw);
+    const sinY = Math.sin(camera.yaw);
+    const cosX = Math.cos(camera.pitch);
+    const sinX = Math.sin(camera.pitch);
+    const rx = x * cosY - z * sinY;
+    const rz = x * sinY + z * cosY;
+    const ry = y * cosX - rz * sinX;
+    const rz2 = y * sinX + rz * cosX;
+    return { x: rx, y: ry, z: rz2 };
+  }
+
+  function getDetailBlend() {
+    if (!detailOpenRef.current || !selectedRef.current) return 0;
+    const transitionStartZoom = detailTransitionStartZoomRef.current ?? DETAIL_ENTRY_ZOOM;
+    const linear = clamp(
+      (cameraRef.current.zoom - transitionStartZoom) / (MAX_ZOOM - transitionStartZoom),
+      0,
+      1,
+    );
+    return linear * linear * (3 - 2 * linear);
+  }
+
+  function getDetailPanelWidth() {
+    return size.width > 900 ? Math.min(size.width * 0.31, 520) : 0;
+  }
+
+  function project(x: number, y: number, z: number, sceneScale = 1, wobble = { x: 0, y: 0, rotate: 0 }): Point2D {
+    const rotated = rotatePoint(x, y, z);
+    const depth = CAMERA_DISTANCE + rotated.z;
+    if (depth < 170) return { x: 0, y: 0, scale: 0, depth, visible: false };
+    const perspective = (FOCAL_LENGTH / depth) * cameraRef.current.zoom * sceneScale;
+    const px = rotated.x * perspective;
+    const py = rotated.y * perspective;
+    const cos = Math.cos(wobble.rotate);
+    const sin = Math.sin(wobble.rotate);
+    const detailPanelWidth = getDetailPanelWidth();
+    const detailOffsetX = getDetailBlend() * detailPanelWidth * 0.5;
+    return {
+      x: size.width / 2 + detailOffsetX + px * cos - py * sin + wobble.x,
+      y: size.height / 2 + px * sin + py * cos + wobble.y,
+      scale: perspective,
+      depth,
+      visible: true,
+    };
+  }
+
+  function drawSpace(ctx: CanvasRenderingContext2D) {
+    const gradient = ctx.createRadialGradient(size.width * 0.48, size.height * 0.48, 20, size.width / 2, size.height / 2, Math.max(size.width, size.height));
+    gradient.addColorStop(0, "#030713");
+    gradient.addColorStop(0.44, "#01030a");
+    gradient.addColorStop(1, "#000");
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, size.width, size.height);
+  }
+
+  function drawSpaceField(
+    ctx: CanvasRenderingContext2D,
+    sceneScale: number,
+    wobble: { x: number; y: number; rotate: number },
+    introLinear: number,
+    time: number,
+  ) {
+    const stars = spaceStarsRef.current;
+    if (!stars.length) return;
+    const travel = clamp(1 - introLinear / 0.82, 0, 1);
+    const centerX = size.width / 2 + wobble.x;
+    const centerY = size.height / 2 + wobble.y;
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    const sampleStep = introLinear < 0.72 ? 2 : 1;
+    for (let index = 0; index < stars.length; index += sampleStep) {
+      const star = stars[index];
+      const point = project(star.x, star.y, star.z, sceneScale, wobble);
+      if (!point.visible || point.x < -40 || point.x > size.width + 40 || point.y < -40 || point.y > size.height + 40) continue;
+
+      const depthFade = clamp(1.24 - point.depth / 4300, 0.24, 1);
+      const pulse = 0.86 + Math.sin(time * (0.35 + star.size * 0.16) + star.twinkle) * 0.14;
+      const radius = clamp(star.size * (0.34 + point.scale * 0.68), 0.34, 2.5);
+      const alpha = star.alpha * depthFade * pulse * (0.72 + sceneScale * 0.28);
+
+      if (travel > 0.03 && index % 16 === 0) {
+        const dx = point.x - centerX;
+        const dy = point.y - centerY;
+        const distance = Math.max(1, Math.hypot(dx, dy));
+        const tail = Math.min(distance * 0.58, 180 * travel + point.scale * 18);
+        ctx.globalAlpha = alpha * travel * 0.72;
+        ctx.strokeStyle = star.color;
+        ctx.lineWidth = Math.max(0.35, radius * 0.42);
+        ctx.beginPath();
+        ctx.moveTo(point.x - (dx / distance) * tail, point.y - (dy / distance) * tail);
+        ctx.lineTo(point.x, point.y);
+        ctx.stroke();
+      }
+
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = star.color;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawGalaxyPlane(ctx: CanvasRenderingContext2D, sceneScale: number, time: number, visibility = 1) {
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+
+    const maxRadius = Math.max(size.width, size.height) * 2.2;
+    const cycle = (time % GRID_WAVE_PERIOD) / GRID_WAVE_PERIOD;
+    const waveActive = cycle < 0.74;
+    const waveProgress = clamp(cycle / 0.74, 0, 1);
+    const waveRadius = 80 + waveProgress * maxRadius;
+    const waveFade = waveActive ? (cycle > 0.64 ? 1 - (cycle - 0.64) / 0.1 : 1) : 0;
+
+    const drawProjectedRing = (radius: number, lineWidth: number, alpha: number, blur: number) => {
+      ctx.save();
+      ctx.globalAlpha = alpha * visibility;
+      ctx.lineWidth = lineWidth;
+      ctx.strokeStyle = "#6f98ff";
+      ctx.lineCap = "round";
+      ctx.filter = `blur(${blur}px)`;
+      ctx.beginPath();
+      let started = false;
+      for (let angle = 0; angle <= Math.PI * 2 + 0.04; angle += 0.075) {
+        const ripple = Math.sin(angle * 12 + radius * 0.022 + time * 0.12) * Math.min(8, radius * 0.006);
+        const point = project(Math.cos(angle) * (radius + ripple), Math.sin(angle * 2 + time * 0.08) * Math.min(4, radius * 0.003), Math.sin(angle) * (radius + ripple), sceneScale);
+        if (!point.visible) continue;
+        if (!started) {
+          ctx.moveTo(point.x, point.y);
+          started = true;
+        } else {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    if (waveFade > 0.01) {
+      drawProjectedRing(waveRadius - 62, 24, waveFade * 0.03, 18);
+      drawProjectedRing(waveRadius - 22, 18, waveFade * 0.045, 14);
+      drawProjectedRing(waveRadius + 18, 10, waveFade * 0.06, 10);
+      drawProjectedRing(waveRadius + 64, 5, waveFade * 0.035, 18);
+    }
+
+    for (let r = 90; r <= maxRadius; r += 34) {
+      ctx.beginPath();
+      let started = false;
+      for (let angle = 0; angle <= Math.PI * 2 + 0.04; angle += 0.065) {
+        const ripple = Math.sin(angle * 12 + r * 0.022 + time * 0.12) * Math.min(8, r * 0.006);
+        const x = Math.cos(angle) * (r + ripple);
+        const z = Math.sin(angle) * (r + ripple);
+        const y = Math.sin(angle * 2 + time * 0.08) * Math.min(4, r * 0.003);
+        const point = project(x, y, z, sceneScale);
+        if (!point.visible) continue;
+        if (!started) {
+          ctx.moveTo(point.x, point.y);
+          started = true;
+        } else {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      const distance = r - waveRadius;
+      const front = clamp(1 - Math.abs(distance) / 210, 0, 1);
+      const edgeGlow = clamp(1 - Math.abs(distance) / 390, 0, 1) * 0.24;
+      const outerFade = clamp(1 - r / (maxRadius * 0.94), 0.08, 1);
+      ctx.globalAlpha = (front * 0.28 + edgeGlow * 0.08) * waveFade * outerFade * visibility;
+      ctx.lineWidth = r % 170 < 34 ? 0.82 : 0.46;
+      ctx.strokeStyle = r % 170 < 34 ? "#7e9bff" : "#315ee8";
+      ctx.stroke();
+    }
+
+    for (let ray = 0; ray < 34; ray += 1) {
+      const angle = (ray / 34) * Math.PI * 2 + 0.08;
+      ctx.beginPath();
+      let started = false;
+      for (let r = Math.max(110, waveRadius - 310); r <= Math.min(maxRadius * 0.88, waveRadius + 310); r += 40) {
+        const point = project(Math.cos(angle) * r, 0, Math.sin(angle) * r, sceneScale);
+        if (!point.visible) continue;
+        if (!started) {
+          ctx.moveTo(point.x, point.y);
+          started = true;
+        } else {
+          ctx.lineTo(point.x, point.y);
+        }
+      }
+      ctx.globalAlpha = waveFade * (0.025 + (ray % 5 === 0 ? 0.08 : 0)) * visibility;
+      ctx.lineWidth = ray % 5 === 0 ? 0.7 : 0.4;
+      ctx.strokeStyle = "#4c72e8";
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawRelations(
+    ctx: CanvasRenderingContext2D,
+    sceneScale: number,
+    wobble: { x: number; y: number; rotate: number },
+    visibility = 1,
+    now: number,
+    detailBlend = 0,
+  ) {
+    const selected = selectedRef.current;
+    const hovered = hoveredRef.current;
+    const detailMode = detailOpenRef.current && Boolean(selected);
+
+    // Pre-compute detail center
+    const detailPanelWidth = size.width > 900 ? Math.min(size.width * 0.31, 520) : 0;
+    const detailCenter = detailMode
+      ? { x: detailPanelWidth + (size.width - detailPanelWidth) * 0.5, y: size.height * 0.5 }
+      : null;
+
+    // Iterate ALL relations to update fades and allow decay
+    relations.forEach((relation) => {
+      const relationKey = `${relation.source}|${relation.target}`;
+      const isHoverLine = hovered && userInteractedRef.current && (relation.source === hovered || relation.target === hovered);
+      const isSelectLine = !isHoverLine && selected && detailOpenRef.current && (relation.source === selected || relation.target === selected);
+      const wanted = isHoverLine || isSelectLine;
+
+      // Smooth fade in/out
+      const targetFade = wanted ? 1 : 0;
+      const currentFade = relationFadeRef.current[relationKey] ?? 0;
+      const newFade = lerp(currentFade, targetFade, 0.04);
+      relationFadeRef.current[relationKey] = newFade;
+
+      if (newFade < 0.005) return;
+
+      const source = nodeMap.get(relation.source);
+      const target = nodeMap.get(relation.target);
+      if (!source || !target) return;
+      let sourcePoint = project(source.x, source.y, source.z, sceneScale, wobble);
+      let targetPoint = project(target.x, target.y, target.z, sceneScale, wobble);
+      if (!sourcePoint.visible || !targetPoint.visible) return;
+
+      // Apply detail-center offset to selected star
+      if (detailCenter && selected) {
+        if (relation.source === selected) {
+          sourcePoint = { ...sourcePoint, x: lerp(sourcePoint.x, detailCenter.x, detailBlend), y: lerp(sourcePoint.y, detailCenter.y, detailBlend) };
+        }
+        if (relation.target === selected) {
+          targetPoint = { ...targetPoint, x: lerp(targetPoint.x, detailCenter.x, detailBlend), y: lerp(targetPoint.y, detailCenter.y, detailBlend) };
+        }
+      }
+
+      // Active end
+      const activeId = isHoverLine ? hovered : selected;
+      if (!activeId) return;
+      const activeIsSource = relation.source === activeId;
+      const activePoint = activeIsSource ? sourcePoint : targetPoint;
+      const otherPoint = activeIsSource ? targetPoint : sourcePoint;
+      const dx = otherPoint.x - activePoint.x;
+      const dy = otherPoint.y - activePoint.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1) return;
+      const dirX = dx / dist;
+      const dirY = dy / dist;
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+
+      const baseAlpha = (isHoverLine ? 0.7 : isSelectLine ? 0.35 : 0.2) * (isSelectLine ? 1 : visibility);
+      const lineAlpha = baseAlpha * newFade;
+
+      const startW = 0.9;
+      const endW = 0.08;
+      const perpX = -dirY;
+      const perpY = dirX;
+
+      // Outer glow trapezoid
+      ctx.globalAlpha = lineAlpha * 0.35;
+      ctx.fillStyle = "#aaccff";
+      ctx.shadowColor = "#7ec8ff";
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      const glowW = 2.2;
+      ctx.moveTo(activePoint.x + perpX * startW * glowW, activePoint.y + perpY * startW * glowW);
+      ctx.lineTo(activePoint.x - perpX * startW * glowW, activePoint.y - perpY * startW * glowW);
+      ctx.lineTo(otherPoint.x - perpX * endW * glowW, otherPoint.y - perpY * endW * glowW);
+      ctx.lineTo(otherPoint.x + perpX * endW * glowW, otherPoint.y + perpY * endW * glowW);
+      ctx.closePath();
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Core trapezoid
+      const gradient = ctx.createLinearGradient(activePoint.x, activePoint.y, otherPoint.x, otherPoint.y);
+      gradient.addColorStop(0, "rgba(255,255,255,0.95)");
+      gradient.addColorStop(0.2, "rgba(200,225,255,0.85)");
+      gradient.addColorStop(0.6, "rgba(100,150,220,0.4)");
+      gradient.addColorStop(1, "rgba(30,60,140,0.05)");
+      ctx.globalAlpha = lineAlpha * 0.85;
+      ctx.fillStyle = gradient;
+      ctx.beginPath();
+      ctx.moveTo(activePoint.x + perpX * startW, activePoint.y + perpY * startW);
+      ctx.lineTo(activePoint.x - perpX * startW, activePoint.y - perpY * startW);
+      ctx.lineTo(otherPoint.x - perpX * endW, otherPoint.y - perpY * endW);
+      ctx.lineTo(otherPoint.x + perpX * endW, otherPoint.y + perpY * endW);
+      ctx.closePath();
+      ctx.fill();
+
+      // Light shuttle (only if bright enough)
+      if (lineAlpha > 0.25) {
+        const phase = (now * 1.5) % 1;
+        const midX = activePoint.x + dirX * dist * phase;
+        const midY = activePoint.y + dirY * dist * phase;
+        const halfLen = dist * 0.09;
+        const headX = midX + dirX * halfLen;
+        const headY = midY + dirY * halfLen;
+        const tailX = midX - dirX * halfLen;
+        const tailY = midY - dirY * halfLen;
+        const shuttleW = startW * 0.7;
+
+        const shuttleGrad = ctx.createLinearGradient(tailX, tailY, headX, headY);
+        shuttleGrad.addColorStop(0, "rgba(180,210,255,0)");
+        shuttleGrad.addColorStop(0.3, "rgba(200,230,255,0.35)");
+        shuttleGrad.addColorStop(0.5, "rgba(255,255,255,0.72)");
+        shuttleGrad.addColorStop(0.7, "rgba(200,230,255,0.35)");
+        shuttleGrad.addColorStop(1, "rgba(180,210,255,0)");
+
+        ctx.globalAlpha = lineAlpha * 0.65 * visibility;
+        ctx.fillStyle = shuttleGrad;
+        ctx.shadowColor = "#fff";
+        ctx.shadowBlur = 3;
+        ctx.beginPath();
+        ctx.ellipse(midX, midY, halfLen, shuttleW, Math.atan2(dirY, dirX), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+      }
+
+      ctx.restore();
+    });
+  }
+
+  function drawAiStars(
+    ctx: CanvasRenderingContext2D,
+    sceneScale: number,
+    wobble: { x: number; y: number; rotate: number },
+    time: number,
+    detailBlend: number,
+  ) {
+    const selected = selectedRef.current;
+    const hovered = hoveredRef.current;
+    const currentLens = lensRef.current;
+    const currentQuery = queryRef.current.trim();
+    const detailMode = detailOpenRef.current && Boolean(selected);
+    const detailSwitch = detailSwitchRef.current;
+    const switchProgress = detailSwitch
+      ? clamp((time * 1000 - detailSwitch.startedAt) / 680, 0, 1)
+      : 1;
+    const related = new Set<string>();
+    if (selected) related.add(selected);
+    // Also collect nodes related to hovered for label display
+    const activeNodeForRelations = hovered || selected;
+    if (activeNodeForRelations) {
+      relations.forEach((relation) => {
+        if (relation.source === activeNodeForRelations) related.add(relation.target);
+        if (relation.target === activeNodeForRelations) related.add(relation.source);
+      });
+    }
+    const sceneReveal = clamp((sceneScale - 0.12) / 0.88, 0, 1);
+    const detailPanelWidth = getDetailPanelWidth();
+    const detailCenter = detailMode
+      ? { x: detailPanelWidth + (size.width - detailPanelWidth) * 0.5, y: size.height * 0.5 }
+      : null;
+
+    const labelBoxes: Array<{ left: number; right: number; top: number; bottom: number }> = [];
+
+    nodes.forEach((node) => {
+      const switchingFrom = detailSwitch?.from === node.id && switchProgress < 1;
+      const point = project(node.x, node.y, node.z, sceneScale, wobble);
+      const isSelected = node.id === selected;
+      const renderPoint = detailMode && isSelected
+        ? {
+            ...point,
+            x: lerp(point.x, detailCenter?.x ?? point.x, detailBlend),
+            y: lerp(point.y, detailCenter?.y ?? point.y, detailBlend),
+          }
+        : point;
+      if (!point.visible || (!isSelected && (point.x < -140 || point.x > size.width + 140 || point.y < -140 || point.y > size.height + 140))) return;
+      const isHovered = node.id === hovered;
+      const dimmed = !matchesLens(node, currentLens) || (currentQuery.length > 0 && !matchesQuery(node, currentQuery) && !related.has(node.id));
+      const inForeground = point.depth < CAMERA_DISTANCE + 220;
+      const nearViewCenter = Math.hypot(point.x - size.width * 0.5, point.y - size.height * 0.5) < Math.min(size.width, size.height) * 0.24;
+      const zoomRevealsLabels = cameraRef.current.zoom > 1.34;
+      const zoomHidesLabels = cameraRef.current.zoom < 0.96;
+      const mapSettled = sceneReveal > 0.94;
+      const categoryActive = currentLens !== "all" && matchesLens(node, currentLens);
+      const core = colorByTemp(node.temp);
+      const haloColor = node.temp < 5600 ? "#ff6a00" : node.temp > 8000 ? "#516bff" : "#ffb000";
+      const zoomRatio = clamp((cameraRef.current.zoom - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM), 0, 1);
+      const depthFade = clamp(1.3 - point.depth / 3600, 0.28, 1);
+      const distanceToDetailCenter = detailCenter
+        ? Math.hypot(renderPoint.x - detailCenter.x, renderPoint.y - detailCenter.y)
+        : Number.POSITIVE_INFINITY;
+      const overlapVisibility = detailMode && !isSelected
+        ? clamp((distanceToDetailCenter - 90) / 220, 0.28, 1)
+        : 1;
+      const baseVisibility = switchingFrom ? 1 : detailMode ? (isSelected ? 1 : 0.34) : 1;
+      const switchVisibility = detailSwitch?.to === node.id ? switchProgress : switchingFrom ? 1 - switchProgress : 1;
+      const starVisibility = baseVisibility * switchVisibility * overlapVisibility;
+      const haloRadius = clamp((node.mag * 9 + 12) * renderPoint.scale, 12, 86);
+      const coreRadius = clamp(haloRadius * (0.08 + zoomRatio * 0.12), 1.3, isSelected ? 8.2 : 5.8);
+      const alpha = (dimmed ? 0.16 : isSelected ? 1 : isHovered ? 0.95 : related.has(node.id) ? 0.84 : 0.68) * (0.28 + sceneReveal * 0.72);
+
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = alpha * depthFade * starVisibility;
+      const halo = ctx.createRadialGradient(renderPoint.x, renderPoint.y, 0, renderPoint.x, renderPoint.y, haloRadius);
+      halo.addColorStop(0, "rgba(255,255,255,0.88)");
+      halo.addColorStop(0.06, `${core}d8`);
+      halo.addColorStop(0.2, `${haloColor}66`);
+      halo.addColorStop(0.52, `${haloColor}18`);
+      halo.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(renderPoint.x, renderPoint.y, haloRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.globalAlpha = alpha * starVisibility;
+      ctx.shadowColor = core;
+      ctx.shadowBlur = 10 + zoomRatio * 16;
+      ctx.fillStyle = "#fff";
+      ctx.beginPath();
+      ctx.arc(renderPoint.x, renderPoint.y, coreRadius + (isSelected ? Math.sin(time * 2.2) * 0.35 : 0), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      // Enhanced pulsating outer glow when hovered or selected
+      if ((!detailMode || detailBlend < 0.2) && (isSelected || isHovered)) {
+        const glowPhase = Math.sin(time * 2.8) * 0.25 + 0.75;
+        const glowRadius = coreRadius + 12 + glowPhase * 8;
+        ctx.globalAlpha = 0.45 * starVisibility * glowPhase;
+        const outerGlow = ctx.createRadialGradient(renderPoint.x, renderPoint.y, coreRadius + 2, renderPoint.x, renderPoint.y, glowRadius);
+        outerGlow.addColorStop(0, "rgba(255,255,255,0.7)");
+        outerGlow.addColorStop(0.3, `${core}88`);
+        outerGlow.addColorStop(0.6, `${core}22`);
+        outerGlow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = outerGlow;
+        ctx.beginPath();
+        ctx.arc(renderPoint.x, renderPoint.y, glowRadius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      const isRelatedToHovered = hovered && related.has(node.id) && hovered !== node.id;
+      const wantsLabel = detailMode
+        ? isSelected || isHovered || isRelatedToHovered || (related.has(node.id) && overlapVisibility > 0.82)
+        : userInteractedRef.current && !zoomHidesLabels && (isHovered || isRelatedToHovered) || (userInteractedRef.current && !zoomHidesLabels && sceneReveal > 0.58 && (isSelected || (!dimmed && (mapSettled || inForeground || nearViewCenter || zoomRevealsLabels || categoryActive))));
+      const labelOpacity = lerp(labelOpacityRef.current[node.id] ?? 0, wantsLabel ? 1 : 0, 0.06);
+      labelOpacityRef.current[node.id] = labelOpacity;
+      if (labelOpacity > 0.012) {
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = labelOpacity * (isSelected ? 0.96 : 0.72) * starVisibility;
+        ctx.fillStyle = "#fff";
+        const labelFontSize = isSelected ? 15 : 11;
+        ctx.font = `${labelFontSize}px Georgia, 'Times New Roman', 'Noto Serif SC', 'SimSun', serif`;
+        const labelWidth = ctx.measureText(node.name).width;
+        const labelHeight = labelFontSize + 4;
+        const candidates = [
+          { x: renderPoint.x + coreRadius + 8, y: renderPoint.y + 4 },
+          { x: renderPoint.x - coreRadius - labelWidth - 8, y: renderPoint.y + 4 },
+          { x: renderPoint.x - labelWidth * 0.5, y: renderPoint.y - coreRadius - 8 },
+          { x: renderPoint.x - labelWidth * 0.5, y: renderPoint.y + coreRadius + labelHeight },
+          { x: renderPoint.x + coreRadius + 8, y: renderPoint.y - coreRadius - 5 },
+          { x: renderPoint.x - coreRadius - labelWidth - 8, y: renderPoint.y - coreRadius - 5 },
+        ];
+        const getLabelBox = (candidate: { x: number; y: number }) => ({
+          left: candidate.x - 3,
+          right: candidate.x + labelWidth + 3,
+          top: candidate.y - labelHeight,
+          bottom: candidate.y + 4,
+        });
+        const overlaps = (a: typeof labelBoxes[number], b: typeof labelBoxes[number]) =>
+          a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        const labelCandidate = candidates.find((candidate) => {
+          const box = getLabelBox(candidate);
+          return box.right >= 0 && box.left <= size.width && box.bottom >= 0 && box.top <= size.height
+            && !labelBoxes.some((other) => overlaps(box, other));
+        }) ?? candidates[0];
+        labelBoxes.push(getLabelBox(labelCandidate));
+        ctx.fillText(node.name, labelCandidate.x, labelCandidate.y);
+      }
+      ctx.restore();
+    });
+    if (detailSwitch && switchProgress >= 1) detailSwitchRef.current = null;
+  }
+
+  function createDetailTexture(node: NodeItem) {
+    const textureSize = 448;
+    const appearance = getStarAppearance(node);
+    const texture = document.createElement("canvas");
+    texture.width = textureSize;
+    texture.height = textureSize;
+    const textureCtx = texture.getContext("2d");
+    if (!textureCtx) return texture;
+
+    const image = textureCtx.createImageData(textureSize, textureSize);
+    const temperature = clamp((node.temp - 4700) / 6000, 0, 1);
+    const seedX = (appearance.seed % 997) * 0.013;
+    const seedY = (appearance.seed % 1499) * 0.009;
+    const noiseAngle = ((appearance.seed >>> 3) % 360) * (Math.PI / 180);
+    const noiseCos = Math.cos(noiseAngle);
+    const noiseSin = Math.sin(noiseAngle);
+    for (let y = 0; y < textureSize; y += 1) {
+      for (let x = 0; x < textureSize; x += 1) {
+        const nx = (x / (textureSize - 1)) * 2 - 1;
+        const ny = (y / (textureSize - 1)) * 2 - 1;
+        const radiusSquared = nx * nx + ny * ny;
+        const pixel = (y * textureSize + x) * 4;
+        if (radiusSquared > 1) {
+          image.data[pixel + 3] = 0;
+          continue;
+        }
+
+        const normalZ = Math.sqrt(1 - radiusSquared);
+        const light = clamp(normalZ * 0.86 - nx * 0.13 - ny * 0.18, 0, 1);
+        const warpedX = nx * noiseCos - ny * noiseSin + Math.sin(ny * 5.2 + seedX) * appearance.textureWarp;
+        const warpedY = nx * noiseSin + ny * noiseCos + Math.sin(nx * 4.6 - seedY) * appearance.textureWarp;
+        const scale = appearance.textureScale;
+        const low = plasmaNoise(warpedX * (1.35 * scale) + 2.2 + seedX, warpedY * (1.35 * scale) - 1.4 - seedY);
+        const mid = plasmaNoise(warpedX * (4.2 * scale) - 3.7 + seedY, warpedY * (4.2 * scale) + 2.8 + seedX);
+        const grain = plasmaNoise(warpedX * (12.5 * scale) + 6.1 + seedX, warpedY * (12.5 * scale) - 5.4 - seedY);
+        const convection = low * 0.5 + mid * 0.32 + grain * 0.18;
+        const cloud = plasmaNoise(warpedX * (2.1 * scale) + seedY, warpedY * (2.1 * scale) - seedX);
+        const darkCell = clamp((0.42 - convection) * (appearance.form === "water" ? 1.85 : 1.42) + (1 - normalZ) * 0.12, 0, 1);
+        const hotCell = clamp(light * 0.58 + convection * 0.58 + (appearance.form === "flame" ? cloud * 0.2 : 0), 0, 1);
+        const limb = Math.pow(normalZ, 0.23);
+        const edge = clamp((1 - radiusSquared + (cloud - 0.5) * (appearance.form === "mist" ? 0.28 : 0.1)) * (5.1 + appearance.asymmetry * 5), 0, 1);
+        let red = 246 + hotCell * 9 - darkCell * 96;
+        let green = 120 + temperature * 72 + hotCell * 64 - darkCell * 56;
+        let blue = 42 + temperature * 136 + hotCell * 88 - darkCell * 24;
+
+        if (appearance.form === "water") {
+          red = 60 + hotCell * 104 - darkCell * 30;
+          green = 150 + hotCell * 84 - darkCell * 72;
+          blue = 218 + hotCell * 35 - darkCell * 22;
+        } else if (appearance.form === "mist") {
+          red = 150 + hotCell * 92 - darkCell * 55;
+          green = 152 + hotCell * 82 - darkCell * 58;
+          blue = 224 + hotCell * 29 - darkCell * 28;
+        } else if (appearance.form === "crystal") {
+          red = 172 + hotCell * 78 - darkCell * 70;
+          green = 80 + hotCell * 116 - darkCell * 48;
+          blue = 226 + hotCell * 28 - darkCell * 22;
+        } else if (appearance.form === "flame") {
+          red = 250 + hotCell * 5 - darkCell * 92;
+          green = 74 + hotCell * 146 - darkCell * 52;
+          blue = 24 + hotCell * 94 - darkCell * 18;
+        }
+
+        image.data[pixel] = clamp(red, 0, 255);
+        image.data[pixel + 1] = clamp(green, 0, 255);
+        image.data[pixel + 2] = clamp(blue, 0, 255);
+        image.data[pixel + 3] = clamp(edge * limb * (appearance.form === "mist" ? 220 : 255), 0, 255);
+      }
+    }
+    textureCtx.putImageData(image, 0, 0);
+    return texture;
+  }
+
+  function traceStarSilhouette(
+    ctx: CanvasRenderingContext2D,
+    cx: number,
+    cy: number,
+    radius: number,
+    appearance: StarAppearance,
+    time: number,
+  ) {
+    const steps = appearance.form === "crystal" ? 12 : 72;
+    const phase = appearance.seed * 0.00017;
+    ctx.beginPath();
+    for (let index = 0; index <= steps; index += 1) {
+      const angle = (index / steps) * Math.PI * 2;
+      let shape = 1;
+      if (appearance.form === "flame") {
+        shape += Math.max(0, Math.sin(angle * (5 + appearance.variant) + phase + time * 0.42)) * (0.014 + appearance.asymmetry * 0.18);
+      } else if (appearance.form === "mist") {
+        shape += Math.sin(angle * (3 + appearance.variant) + phase) * appearance.asymmetry * 0.2;
+        shape += Math.sin(angle * 7 - phase) * appearance.textureWarp * 0.12;
+      } else if (appearance.form === "water") {
+        shape += Math.sin(angle * 2 + phase) * appearance.asymmetry * 0.12;
+      } else if (appearance.form === "crystal") {
+        shape += Math.cos(angle * 6 + phase) * (0.012 + appearance.asymmetry * 0.08);
+      } else {
+        shape += Math.sin(angle * 5 + phase) * appearance.asymmetry * 0.08;
+      }
+      const x = cx + Math.cos(angle) * radius * shape;
+      const y = cy + Math.sin(angle) * radius * shape * (appearance.form === "mist" ? 0.94 : 1);
+      if (index === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  }
+
+  function drawDetailStar(
+    ctx: CanvasRenderingContext2D,
+    node: NodeItem,
+    point: Point2D,
+    time: number,
+    progress: number,
+    fade = 1,
+  ) {
+    const cx = point.x;
+    const cy = point.y;
+    const appearance = getStarAppearance(node);
+    const transitionStartZoom = detailTransitionStartZoomRef.current ?? DETAIL_ENTRY_ZOOM;
+    const zoomProgress = clamp(
+      (cameraRef.current.zoom - transitionStartZoom) / (MAX_ZOOM - transitionStartZoom),
+      0,
+      1,
+    );
+    const growth = zoomProgress * zoomProgress * (3 - 2 * zoomProgress);
+    const overviewRadius = clamp((node.mag * 9 + 12) * point.scale * 0.08, 1.4, 5.2);
+    const maxRadius = Math.min(size.width, size.height) * 0.29;
+    const radius = lerp(overviewRadius, maxRadius, growth) * progress;
+    const opacity = progress * fade;
+    const warm = appearance.primary;
+    const cool = appearance.accent;
+    const surfaceRotation = time * appearance.rotationSpeed;
+    if (radius < 1) return;
+
+    const cached = detailTextureCache.current.get(node.id);
+    const texture = cached ?? createDetailTexture(node);
+    if (!cached) detailTextureCache.current.set(node.id, texture);
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+
+    const outer = ctx.createRadialGradient(cx, cy, radius * 0.06, cx, cy, radius * 1.8);
+    outer.addColorStop(0, "rgba(255,255,255,0.92)");
+    outer.addColorStop(0.1, `${cool}b8`);
+    outer.addColorStop(0.28, `${cool}68`);
+    outer.addColorStop(0.56, `${warm}38`);
+    outer.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = opacity * 0.88;
+    ctx.fillStyle = outer;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.8, 0, Math.PI * 2);
+    ctx.fill();
+
+    const bloom = ctx.createRadialGradient(cx, cy, radius * 0.48, cx, cy, radius * 1.18);
+    bloom.addColorStop(0, "rgba(255,255,255,0.72)");
+    bloom.addColorStop(0.48, `${cool}72`);
+    bloom.addColorStop(0.76, `${warm}48`);
+    bloom.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = opacity * 0.72;
+    ctx.fillStyle = bloom;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius * 1.24, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (appearance.form === "mist") {
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      for (let index = 0; index < appearance.detailCount; index += 1) {
+        const angle = (index / appearance.detailCount) * Math.PI * 2 + appearance.seed * 0.00001;
+        const distance = radius * (0.76 + ((index + appearance.variant) % 4) * 0.12);
+        const cloudX = cx + Math.cos(angle) * distance;
+        const cloudY = cy + Math.sin(angle) * distance * (0.62 + appearance.asymmetry);
+        const cloudRadius = radius * (0.15 + ((index + appearance.variant) % 5) * 0.035);
+        const cloudGradient = ctx.createRadialGradient(cloudX, cloudY, 0, cloudX, cloudY, cloudRadius);
+        cloudGradient.addColorStop(0, `${cool}40`);
+        cloudGradient.addColorStop(0.5, `${warm}22`);
+        cloudGradient.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = opacity * 0.42;
+        ctx.fillStyle = cloudGradient;
+        ctx.beginPath();
+        ctx.ellipse(cloudX, cloudY, cloudRadius * 1.45, cloudRadius * 0.62, angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    ctx.globalAlpha = opacity * 0.98;
+    ctx.globalCompositeOperation = "source-over";
+    traceStarSilhouette(ctx, cx, cy, radius, appearance, time);
+    ctx.clip();
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(surfaceRotation);
+    ctx.drawImage(texture, -radius, -radius, radius * 2, radius * 2);
+    ctx.restore();
+
+    if (appearance.form === "flame") {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(surfaceRotation);
+      ctx.globalCompositeOperation = "lighter";
+      for (let index = 0; index < appearance.detailCount + 4; index += 1) {
+        const tongueCount = appearance.detailCount + 4;
+        const angle = (index / tongueCount) * Math.PI * 2 + appearance.seed * 0.00002;
+        const length = radius * (0.07 + ((index * 17 + appearance.variant) % 6) * 0.04);
+        const inner = radius * 0.88;
+        const outer = inner + length * (0.65 + Math.sin(time * 0.0011 + index) * 0.18);
+        const glowX = Math.cos(angle) * outer;
+        const glowY = Math.sin(angle) * outer;
+        const glowRadius = radius * (0.055 + (index % 3) * 0.018);
+        const glow = ctx.createRadialGradient(glowX, glowY, 0, glowX, glowY, glowRadius);
+        glow.addColorStop(0, `${index % 2 === 0 ? cool : warm}66`);
+        glow.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.globalAlpha = opacity * (0.22 + (index % 3) * 0.04);
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(angle) * inner, Math.sin(angle) * inner, glowRadius * 0.72, length * 0.58, angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (appearance.form === "water") {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(surfaceRotation);
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = opacity * 0.1;
+      ctx.filter = `blur(${Math.max(1, radius * 0.018)}px)`;
+      for (let index = 0; index < 2 + (appearance.variant % 2); index += 1) {
+        const band = ctx.createLinearGradient(-radius, radius * (0.08 + index * 0.16), radius, radius * (0.08 + index * 0.16));
+        band.addColorStop(0, "rgba(0,0,0,0)");
+        band.addColorStop(0.48, `${cool}55`);
+        band.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = band;
+        ctx.beginPath();
+        ctx.ellipse(-radius * 0.08, radius * (0.1 + index * 0.16), radius * (0.62 + index * 0.08), radius * (0.15 + index * 0.035), -0.08 + index * 0.28, 0.12, Math.PI * 1.82);
+        ctx.fill();
+      }
+      ctx.filter = "none";
+      ctx.restore();
+    } else if (appearance.form === "crystal") {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(surfaceRotation);
+      ctx.globalCompositeOperation = "screen";
+      ctx.globalAlpha = opacity * 0.12;
+      const rayCount = 5 + (appearance.variant % 3);
+      for (let index = 0; index < rayCount; index += 1) {
+        const angle = (index / rayCount) * Math.PI * 2 + appearance.seed * 0.00001;
+        const x = Math.cos(angle) * radius * 0.62;
+        const y = Math.sin(angle) * radius * 0.62;
+        const shard = ctx.createRadialGradient(x, y, 0, x, y, radius * 0.18);
+        shard.addColorStop(0, `${cool}50`);
+        shard.addColorStop(1, "rgba(0,0,0,0)");
+        ctx.fillStyle = shard;
+        ctx.beginPath();
+        ctx.ellipse(x, y, radius * 0.06, radius * 0.17, angle, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function drawIntroWarp(ctx: CanvasRenderingContext2D, introLinear: number, time: number) {
+    const warp = clamp(1 - introLinear / 0.9, 0, 1);
+    if (warp <= 0.01) return;
+
+    const cx = size.width / 2;
+    const cy = size.height / 2;
+    const maxRadius = Math.hypot(size.width, size.height) * 0.72;
+
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+
+    const aperture = ctx.createRadialGradient(cx, cy, 8, cx, cy, Math.min(size.width, size.height) * 0.44);
+    aperture.addColorStop(0, `rgba(255,255,255,${0.44 * warp})`);
+    aperture.addColorStop(0.035, `rgba(148,185,255,${0.38 * warp})`);
+    aperture.addColorStop(0.2, `rgba(36,86,220,${0.16 * warp})`);
+    aperture.addColorStop(0.56, "rgba(9,18,71,0.04)");
+    aperture.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = aperture;
+    ctx.globalAlpha = warp;
+    ctx.fillRect(0, 0, size.width, size.height);
+
+    ctx.lineCap = "round";
+    ctx.shadowBlur = 18;
+    for (let i = 0; i < 34; i += 1) {
+      const angle = (i / 34) * Math.PI * 2 + time * 0.06;
+      const phase = (introLinear * 1.55 + (i % 11) / 11) % 1;
+      const inner = 22 + phase * maxRadius * 0.58;
+      const outer = Math.min(maxRadius, inner + 110 + 100 * warp);
+      ctx.globalAlpha = (1 - phase) * warp * (i % 4 === 0 ? 0.2 : 0.09);
+      ctx.strokeStyle = i % 4 === 0 ? "#d9e9ff" : "#4775ff";
+      ctx.lineWidth = i % 4 === 0 ? 1.35 : 0.7;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * inner, cy + Math.sin(angle) * inner * 0.64);
+      ctx.lineTo(cx + Math.cos(angle + 0.018) * outer, cy + Math.sin(angle + 0.018) * outer * 0.64);
+      ctx.stroke();
+    }
+    ctx.shadowBlur = 0;
+
+    ctx.restore();
+  }
+
+  function getNodeAt(clientX: number, clientY: number) {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return null;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
+    let nearest: NodeItem | null = null;
+    let nearestDistance = Infinity;
+    nodes.forEach((node) => {
+      const point = project(node.x, node.y, node.z);
+      if (!point.visible) return;
+      const hit = clamp((node.mag * 8 + 24) * Math.max(point.scale, 0.72), 24, 58);
+      const distance = Math.hypot(point.x - x, point.y - y);
+      if (distance < hit && distance < nearestDistance) {
+        nearest = node;
+        nearestDistance = distance;
+      }
+    });
+    return nearest;
+  }
+
+  function aimCameraAtNode(node: NodeItem, zoom = 2.5) {
+    const target = targetCameraRef.current;
+    const targetYaw = Math.atan2(node.x, node.z);
+    const targetZ = node.x * Math.sin(targetYaw) + node.z * Math.cos(targetYaw);
+    target.yaw += normalizeAngle(targetYaw - target.yaw);
+    target.pitch = clamp(Math.atan2(node.y, targetZ), -0.7, 0.7);
+    target.zoom = Math.max(target.zoom, zoom);
+  }
+
+  function openDetail(node: NodeItem) {
+    returnToNebulaRef.current = false;
+    setAboutOpen(false);
+
+    if (!detailOpenRef.current) {
+      detailTransitionStartZoomRef.current = cameraRef.current.zoom;
+      detailSwitchRef.current = null;
+      if (detailSwitchTimerRef.current) window.clearTimeout(detailSwitchTimerRef.current);
+      detailSwitchTimerRef.current = null;
+      setDetailSwitching(false);
+    } else if (selectedRef.current && selectedRef.current !== node.id) {
+      detailSwitchRef.current = { from: selectedRef.current, to: node.id, startedAt: performance.now() };
+      if (detailSwitchTimerRef.current) window.clearTimeout(detailSwitchTimerRef.current);
+      setDetailSwitching(true);
+      detailSwitchTimerRef.current = window.setTimeout(() => {
+        setDetailSwitching(false);
+        detailSwitchTimerRef.current = null;
+      }, 680);
+    }
+    setSelectedId(node.id);
+    lastSelectedRef.current = node.id;
+    aimCameraAtNode(node);
+    setDetailOpen(true);
+  }
+
+  function fadeOutDetailPanel() {
+    const fadingId = selectedRef.current;
+    if (detailFadeTimerRef.current) window.clearTimeout(detailFadeTimerRef.current);
+    if (!fadingId) return;
+    detailFadeTimerRef.current = window.setTimeout(() => {
+      if (!detailOpenRef.current && selectedRef.current === fadingId) {
+        selectedRef.current = null;
+        setSelectedId(null);
+      }
+      detailFadeTimerRef.current = null;
+    }, 760);
+  }
+
+  function exitDetailToNebula() {
+    returnToNebulaRef.current = false;
+    setAboutOpen(false);
+    detailTransitionStartZoomRef.current = null;
+    detailSwitchRef.current = null;
+    if (detailSwitchTimerRef.current) window.clearTimeout(detailSwitchTimerRef.current);
+    detailSwitchTimerRef.current = null;
+    setDetailSwitching(false);
+    setDetailOpen(false);
+    hoveredRef.current = null;
+    setHoveredId(null);
+    lastSelectedRef.current = null;
+    fadeOutDetailPanel();
+  }
+
+  function applyZoom(zoom: number, deferTransitions = false) {
+    returnToNebulaRef.current = false;
+    const nextZoom = clamp(zoom, MIN_ZOOM, MAX_ZOOM);
+    targetCameraRef.current.zoom = nextZoom;
+
+    if (!deferTransitions && detailOpenRef.current && nextZoom <= DETAIL_EXIT_ZOOM) {
+      exitDetailToNebula();
+    }
+  }
+
+  function settleZoom() {
+    const zoom = targetCameraRef.current.zoom;
+
+    if (detailOpenRef.current && zoom <= DETAIL_SNAP_OUT_ZOOM) {
+      returnToNebulaRef.current = true;
+      targetCameraRef.current.zoom = HOME_ZOOM;
+    }
+  }
+
+  function focusNode(node: NodeItem) {
+    openDetail(node);
+  }
+
+  function toggleAbout() {
+    setAboutOpen((open) => !open);
+  }
+
+  function resetFocus() {
+    setAboutOpen(false);
+    if (detailOpenRef.current) {
+      returnToNebulaRef.current = true;
+      targetCameraRef.current.zoom = HOME_ZOOM;
+      return;
+    }
+    returnToNebulaRef.current = false;
+    setSelectedId(null);
+    lastSelectedRef.current = null;
+    targetCameraRef.current = { yaw: -0.18, pitch: 0.05, zoom: HOME_ZOOM };
+  }
+
+  function setZoomFromClientY(clientY: number, deferTransitions = false) {
+    const rail = document.querySelector(".zoom-track");
+    if (!(rail instanceof HTMLElement)) return;
+    const rect = rail.getBoundingClientRect();
+    const progress = clamp((clientY - rect.top) / rect.height, 0, 1);
+    const zoom = MAX_ZOOM - progress * (MAX_ZOOM - MIN_ZOOM);
+    applyZoom(zoom, deferTransitions);
+  }
+
+  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    userInteractedRef.current = true;
+    canvasRef.current?.setPointerCapture(event.pointerId);
+    const target = targetCameraRef.current;
+    dragRef.current = {
+      active: true,
+      x: event.clientX,
+      y: event.clientY,
+      yaw: target.yaw,
+      pitch: target.pitch,
+    };
+  }
+
+  function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    const node = getNodeAt(event.clientX, event.clientY);
+    const nextHovered = node?.id ?? null;
+    if (nextHovered !== hoveredRef.current) {
+      hoveredRef.current = nextHovered;
+      setHoveredId(nextHovered);
+    }
+
+    const drag = dragRef.current;
+    if (!drag.active) return;
+    const target = targetCameraRef.current;
+    target.yaw = drag.yaw + (event.clientX - drag.x) * 0.0038;
+    target.pitch = clamp(drag.pitch + (event.clientY - drag.y) * 0.0028, -0.7, 0.7);
+  }
+
+  function handlePointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    const drag = dragRef.current;
+    const moved = Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
+    dragRef.current.active = false;
+    if (moved < 5) {
+      const node = getNodeAt(event.clientX, event.clientY);
+      if (node) {
+        openDetail(node);
+      }
+    }
+  }
+
+  function handleWheel(event: WheelEvent<HTMLElement>) {
+    userInteractedRef.current = true;
+    event.preventDefault();
+    const target = targetCameraRef.current;
+    const deltaUnit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? size.height : 1;
+    const delta = clamp(event.deltaY * deltaUnit, -480, 480);
+    applyZoom(target.zoom * Math.exp(-delta * 0.0005));
+    if (zoomSettleTimerRef.current) window.clearTimeout(zoomSettleTimerRef.current);
+    zoomSettleTimerRef.current = window.setTimeout(() => {
+      settleZoom();
+      zoomSettleTimerRef.current = null;
+    }, 220);
+  }
+
+  function handleDetailPanelPointerDown(event: PointerEvent<HTMLElement>) {
+    const target = event.target;
+    if (target instanceof HTMLElement && target.closest("a,button")) return;
+    const panel = event.currentTarget;
+    if (panel.scrollHeight <= panel.clientHeight) return;
+    detailScrollDragRef.current = { active: true, y: event.clientY, scrollTop: panel.scrollTop };
+    panel.setPointerCapture(event.pointerId);
+    panel.classList.add("is-scroll-dragging");
+  }
+
+  function handleDetailPanelPointerMove(event: PointerEvent<HTMLElement>) {
+    const drag = detailScrollDragRef.current;
+    if (!drag.active) return;
+    event.preventDefault();
+    event.currentTarget.scrollTop = drag.scrollTop - (event.clientY - drag.y);
+  }
+
+  function handleDetailPanelPointerUp(event: PointerEvent<HTMLElement>) {
+    if (!detailScrollDragRef.current.active) return;
+    detailScrollDragRef.current.active = false;
+    event.currentTarget.releasePointerCapture(event.pointerId);
+    event.currentTarget.classList.remove("is-scroll-dragging");
+  }
+
+  function handleSearch(event: FormEvent) {
+    event.preventDefault();
+    const term = query.trim().toLowerCase();
+    if (!term) return;
+    const match = nodes.find((node) => matchesQuery(node, term));
+    if (match) focusNode(match);
+  }
+
+  const selectedRelations = selectedId ? relations.filter((relation) => relation.source === selectedId || relation.target === selectedId) : [];
+  const selectedResource = selectedId ? resourceLinks[selectedId] : null;
+  return (
+    <main className={`universe-shell${isEntering ? " is-entering" : ""}${detailOpen ? " detail-open" : ""}${aboutOpen ? " about-open" : ""}`} ref={shellRef}>
+      <canvas
+        ref={canvasRef}
+        className="universe-canvas"
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onWheel={handleWheel}
+        aria-label="AI 星图宇宙"
+      />
+
+      <header className="site-title">
+        <strong>AI Star Map</strong>
+      </header>
+
+      <form className="search-panel" onSubmit={handleSearch}>
+        <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search AI stars" aria-label="搜索模型或应用" />
+        <button type="submit">定位</button>
+      </form>
+
+      <nav className="lens-bar" aria-label="星图视角">
+        {lenses.map((item) => (
+          <button key={item.id} className={lens === item.id ? "active" : ""} onClick={() => setLens(item.id)}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+
+      <button className="focus-button" type="button" onClick={resetFocus}>
+        回到星云
+      </button>
+
+      <div className="zoom-rail" aria-label="缩放控制">
+        <div
+          className="zoom-track"
+          onWheel={handleWheel}
+          onPointerDown={(event) => {
+            event.currentTarget.setPointerCapture(event.pointerId);
+            zoomDraggingRef.current = true;
+            setZoomFromClientY(event.clientY, true);
+          }}
+          onPointerMove={(event) => {
+            if (event.buttons === 1) setZoomFromClientY(event.clientY, true);
+          }}
+          onPointerUp={() => {
+            zoomDraggingRef.current = false;
+            settleZoom();
+          }}
+          onPointerCancel={() => {
+            zoomDraggingRef.current = false;
+            settleZoom();
+          }}
+        >
+          <span ref={zoomHandleRef} className="zoom-handle" style={{ top: `${((MAX_ZOOM - HOME_ZOOM) / (MAX_ZOOM - MIN_ZOOM)) * 100}%` }} />
+        </div>
+        <button className="about-button" type="button" onClick={toggleAbout} aria-label="关于本站" aria-expanded={aboutOpen}>
+          ?
+        </button>
+      </div>
+
+      <section
+        ref={detailPanelRef}
+        className={`info-panel detail-panel${aboutOpen || (selectedNode && detailOpen) ? " open" : ""}${aboutOpen ? " about-panel" : ""}${detailSwitching ? " is-switching" : ""}`}
+        aria-label="星体详情"
+        onPointerDown={handleDetailPanelPointerDown}
+        onPointerMove={handleDetailPanelPointerMove}
+        onPointerUp={handleDetailPanelPointerUp}
+        onPointerCancel={handleDetailPanelPointerUp}
+      >
+        {aboutOpen ? (
+          <>
+            <div className="info-topline">
+              <span>ABOUT THE MAP</span>
+              <span>AI Star Map</span>
+            </div>
+            <div className="info-heading">
+              <h1>关于这张星图</h1>
+            </div>
+            <div className="info-meta">
+              <div>
+                <small>开发时间</small>
+                <strong>@2026</strong>
+              </div>
+              <div>
+                <small>开发人员</small>
+                <strong>MajorSam</strong>
+              </div>
+            </div>
+            <h2 className="about-section-title">创建意义</h2>
+            <p>AI 模型、应用和开发平台正在快速增长，但它们之间的关系越来越难以被一张传统列表讲清。这张星图希望把复杂的 AI 生态转化为空间关系，让每一个模型、应用和平台都能被看见、比较和理解。</p>
+            <h2 className="about-section-title">开发者寄语</h2>
+            <p>我希望这里不是一个堆满参数的目录，而是一张可以慢慢探索的知识地图。你可以从一个熟悉的名字出发，沿着归属、竞品、集成和相似关系，找到下一个值得了解的 AI。</p>
+            <dl>
+              <div>
+                <dt>参考项目</dt>
+                <dd>100,000 Stars、AI Agents Map、Cosmograph、Sigma.js</dd>
+              </div>
+              <div>
+                <dt>当前内容</dt>
+                <dd>{nodes.length} 个 AI 星点，{relations.length} 条关系线</dd>
+              </div>
+            </dl>
+            <a className="resource-link" href="https://github.com/SJ3199" target="_blank" rel="noreferrer">
+              <span>访问 MajorSam 的 GitHub</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          </>
+        ) : selectedNode && (
+          <>
+            <div className="info-topline">
+              <span>AI RESOURCE</span>
+              <span>{typeLabels[selectedNode.type]}</span>
+            </div>
+            <div className="info-heading">
+              <h1>{selectedNode.name}</h1>
+            </div>
+            <div className="info-meta">
+              <div>
+                <small>类型</small>
+                <strong>{typeLabels[selectedNode.type]}</strong>
+              </div>
+              <div>
+                <small>归属</small>
+                <strong>{selectedNode.galaxy}</strong>
+              </div>
+            </div>
+            <p>{selectedNode.summary}</p>
+            {selectedResource && (
+              <a className="resource-link" href={selectedResource.url} target="_blank" rel="noreferrer">
+                <span>{selectedResource.label}</span>
+                <span aria-hidden="true">↗</span>
+              </a>
+            )}
+            <dl>
+              <div>
+                <dt>适合</dt>
+                <dd>{selectedNode.bestFor}</dd>
+              </div>
+            </dl>
+            <div className="capability-row">
+              {selectedNode.capabilities.map((capability) => (
+                <span key={capability}>{capability}</span>
+              ))}
+            </div>
+            <div className="mini-columns">
+              <div>
+                <h2>优势</h2>
+                {selectedNode.pros.map((item) => (
+                  <small key={item}>{item}</small>
+                ))}
+              </div>
+              <div>
+                <h2>短板</h2>
+                {selectedNode.cons.map((item) => (
+                  <small key={item}>{item}</small>
+                ))}
+              </div>
+            </div>
+            <div className="relation-list">
+              {selectedRelations.map((relation) => {
+                const otherId = relation.source === selectedId ? relation.target : relation.source;
+                const otherNode = nodeMap.get(otherId);
+                if (!otherNode) return null;
+                return (
+                  <button key={`${relation.source}-${relation.target}`} type="button" onClick={() => focusNode(otherNode)}>
+                    <span>{relationLabels[relation.type]}</span>
+                    {otherNode.name}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+
+      <footer className="map-readout">
+        <span>{nodes.length} AI stars</span>
+        <span>{relations.length} relation lines</span>
+      </footer>
+      <div className="site-credits">
+        <span>@2026 MajorSam</span>
+        <span>参考 100,000 Stars · AI Agents Map · Cosmograph · Sigma.js</span>
+        <a href="https://github.com/SJ3199" target="_blank" rel="noreferrer" aria-label="SJ3199 GitHub">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 2.4a9.6 9.6 0 0 0-3.04 18.71c.48.09.66-.21.66-.46v-1.63c-2.68.58-3.25-1.29-3.25-1.29-.44-1.14-1.07-1.44-1.07-1.44-.87-.6.07-.59.07-.59.96.07 1.47.99 1.47.99.86 1.47 2.26 1.05 2.81.8.09-.62.34-1.05.61-1.29-2.14-.24-4.39-1.07-4.39-4.77 0-1.05.38-1.9 1-2.57-.1-.24-.43-1.22.1-2.54 0 0 .81-.26 2.64.98a9.18 9.18 0 0 1 4.8 0c1.83-1.24 2.64-.98 2.64-.98.53 1.32.2 2.3.1 2.54.62.67 1 1.52 1 2.57 0 3.71-2.26 4.52-4.41 4.76.35.3.66.88.66 1.78v2.64c0 .25.17.55.67.46A9.6 9.6 0 0 0 12 2.4Z" />
+          </svg>
+        </a>
+      </div>
+    </main>
+  );
+}
