@@ -814,3 +814,399 @@ button {
     gap: 9px;
   }
 }
+
+/* ── 对比入口按钮 ── */
+.detail-heading-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.compare-toggle {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+  padding: 5px 12px;
+  border: 1px solid rgba(120, 160, 255, 0.28);
+  border-radius: 20px;
+  background: rgba(20, 40, 90, 0.35);
+  color: rgba(180, 210, 255, 0.82);
+  font-family: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  backdrop-filter: blur(6px);
+  transition: all 280ms ease;
+  flex-shrink: 0;
+}
+
+.compare-toggle:hover {
+  border-color: rgba(130, 170, 255, 0.55);
+  color: #fff;
+  background: rgba(40, 70, 140, 0.5);
+  box-shadow: 0 0 14px rgba(70, 120, 255, 0.3);
+}
+
+.compare-toggle .compare-icon {
+  font-size: 16px;
+  font-weight: 300;
+  line-height: 1;
+}
+
+.compare-toggle.active {
+  border-color: rgba(100, 160, 255, 0.6);
+  background: rgba(30, 60, 130, 0.55);
+  color: #4d8fff;
+  text-shadow: 0 0 8px rgba(77, 143, 255, 0.5);
+}
+
+.compare-toggle.active .compare-icon {
+  color: #6cb4ff;
+}
+
+/* ── 对比光束 ── */
+.compare-beam {
+  position: absolute;
+  left: 50%;
+  bottom: 112px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.compare-beam-glow {
+  position: absolute;
+  inset: -20px -60px;
+  border-radius: 60px;
+  background: radial-gradient(ellipse 90% 100% at 50% 50%, rgba(70, 130, 255, 0.12), transparent 70%);
+  pointer-events: none;
+  z-index: -1;
+}
+
+.compare-beam-stars {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 30px;
+  background: rgba(0, 4, 20, 0.7);
+  border: 1px solid rgba(100, 150, 255, 0.2);
+  box-shadow: 0 0 30px rgba(60, 110, 255, 0.18), inset 0 1px 0 rgba(255,255,255,0.04);
+  backdrop-filter: blur(8px);
+}
+
+.compare-star-chip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px 3px 6px;
+  border: 1px solid rgba(100, 150, 255, 0.18);
+  border-radius: 20px;
+  background: rgba(20, 40, 80, 0.5);
+  color: rgba(200, 220, 255, 0.85);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 220ms ease;
+  white-space: nowrap;
+}
+
+.compare-star-chip:hover {
+  border-color: rgba(255, 100, 100, 0.5);
+  background: rgba(80, 20, 20, 0.45);
+  box-shadow: 0 0 12px rgba(255, 60, 60, 0.25);
+  color: #ff8a8a;
+}
+
+.compare-star-chip.is-current {
+  border-color: rgba(100, 160, 255, 0.5);
+  box-shadow: 0 0 10px rgba(70, 130, 255, 0.3);
+}
+
+.compare-star-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 6px rgba(60, 110, 255, 0.5);
+}
+
+.compare-star-dot-lg {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  box-shadow: 0 0 10px rgba(60, 110, 255, 0.5);
+}
+
+/* 对比启动按钮 */
+.compare-launch {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 12px;
+  border: 1px solid rgba(100, 150, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(10, 20, 60, 0.6);
+  color: rgba(150, 180, 220, 0.5);
+  font-family: inherit;
+  font-size: 11px;
+  cursor: default;
+  backdrop-filter: blur(6px);
+  transition: all 320ms ease;
+}
+
+.compare-launch.ready {
+  color: #4d8fff;
+  border-color: rgba(100, 160, 255, 0.45);
+  cursor: pointer;
+  text-shadow: 0 0 10px rgba(77, 143, 255, 0.6);
+  animation: compare-pulse 2s ease-in-out infinite;
+}
+
+.compare-launch.ready:hover {
+  border-color: rgba(130, 190, 255, 0.7);
+  background: rgba(30, 60, 130, 0.5);
+  box-shadow: 0 0 20px rgba(70, 130, 255, 0.4);
+}
+
+.compare-arrow {
+  font-size: 10px;
+  line-height: 1;
+}
+
+@keyframes compare-pulse {
+  0%, 100% { box-shadow: 0 0 12px rgba(70, 130, 255, 0.25); }
+  50% { box-shadow: 0 0 22px rgba(70, 150, 255, 0.5); }
+}
+
+/* ── 对比窗口 ── */
+.compare-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 2, 10, 0.5);
+  backdrop-filter: blur(2px);
+  animation: compare-fade-in 260ms ease;
+}
+
+@keyframes compare-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.compare-window {
+  position: fixed;
+  bottom: 160px;
+  left: 50%;
+  z-index: 91;
+  width: min(92vw, 1100px);
+  max-height: 68vh;
+  padding: 24px 28px 28px;
+  border: 1px solid rgba(100, 150, 255, 0.25);
+  border-radius: 18px;
+  background: rgba(6, 12, 32, 0.88);
+  box-shadow: 0 0 60px rgba(50, 100, 255, 0.2), 0 8px 40px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(20px);
+  overflow-y: auto;
+  scrollbar-width: none;
+  transform: translateX(-50%);
+  transform-origin: center bottom;
+  animation: compare-rise 340ms cubic-bezier(0.22, 0.72, 0.24, 1.03);
+}
+
+.compare-window::-webkit-scrollbar { display: none; }
+
+@keyframes compare-rise {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(40px) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+  }
+}
+
+.compare-window-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid rgba(100, 150, 255, 0.15);
+}
+
+.compare-window-header h2 {
+  font-size: 20px;
+  font-weight: 300;
+  font-style: italic;
+  color: #c8dcff;
+  margin: 0;
+}
+
+.compare-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(150, 180, 220, 0.3);
+  border-radius: 50%;
+  background: rgba(20, 40, 80, 0.4);
+  color: rgba(180, 200, 230, 0.7);
+  font-size: 14px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 200ms ease;
+}
+
+.compare-close:hover {
+  background: rgba(80, 30, 30, 0.5);
+  border-color: rgba(255, 100, 100, 0.5);
+  color: #ff8a8a;
+}
+
+/* 对比网格 */
+.compare-grid {
+  display: grid;
+  gap: 0;
+  border-collapse: collapse;
+}
+
+.compare-cell {
+  padding: 10px 12px;
+  border-right: 1px solid rgba(100, 150, 255, 0.1);
+  border-bottom: 1px solid rgba(100, 150, 255, 0.08);
+}
+
+.compare-cell:last-child {
+  border-right: none;
+}
+
+/* 名称单元格 */
+.compare-name-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 16px 12px;
+  text-align: center;
+  border-bottom-color: rgba(100, 160, 255, 0.2);
+}
+
+.compare-name-cell strong {
+  font-size: clamp(18px, 2vw, 26px);
+  font-weight: 400;
+  font-style: italic;
+  color: #fff;
+  text-shadow: 0 0 20px rgba(100, 160, 255, 0.3);
+}
+
+.compare-name-cell small {
+  font-size: 11px;
+  color: rgba(160, 190, 230, 0.7);
+}
+
+/* 总结 */
+.compare-summary-cell {
+  border-bottom-color: rgba(100, 150, 255, 0.12);
+}
+
+.compare-summary-cell p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: rgba(200, 215, 240, 0.85);
+}
+
+/* 能力标签 */
+.compare-caps-cell {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  border-bottom-color: rgba(100, 150, 255, 0.12);
+}
+
+.compare-cap-tag {
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: rgba(40, 70, 130, 0.5);
+  border: 1px solid rgba(100, 150, 255, 0.2);
+  color: rgba(160, 200, 255, 0.8);
+  font-size: 11px;
+}
+
+/* 字段 */
+.compare-field-cell dt,
+.compare-pros-cell dt,
+.compare-cons-cell dt {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: rgba(140, 170, 220, 0.7);
+  margin-bottom: 6px;
+}
+
+.compare-field-cell dd,
+.compare-pros-cell dd,
+.compare-cons-cell dd {
+  margin: 0 0 4px 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(180, 200, 225, 0.8);
+}
+
+.compare-field-cell dd::before {
+  content: "· ";
+  color: rgba(160, 190, 220, 0.5);
+}
+
+.compare-pros-cell dd::before {
+  content: "+ ";
+  color: #5cff7e;
+}
+
+.compare-cons-cell dd::before {
+  content: "− ";
+  color: #ff6a6a;
+}
+
+.compare-pros-cell {
+  border-right-color: rgba(100, 255, 140, 0.15);
+}
+
+.compare-cons-cell {
+  border-right-color: rgba(255, 100, 100, 0.15);
+}
+
+@media (max-width: 768px) {
+  .compare-window {
+    width: 96vw;
+    max-height: 72vh;
+    padding: 16px 14px 20px;
+    border-radius: 12px;
+    bottom: 120px;
+  }
+
+  .compare-name-cell strong {
+    font-size: 14px;
+  }
+
+  .compare-summary-cell p {
+    font-size: 11px;
+  }
+
+  .compare-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .compare-cell {
+    border-right: none !important;
+  }
+}

@@ -1739,8 +1739,22 @@ export function UniverseMap() {
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailSwitching, setDetailSwitching] = useState(false);
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [compareOpen, setCompareOpen] = useState(false);
+  function starColor(node: NodeItem) {
+    return node.temp < 5600 ? "#ff6a00" : node.temp > 8000 ? "#516bff" : "#ffb000";
+  }
   const nodeMap = useMemo(() => new Map(nodes.map((node) => [node.id, node])), []);
+  const compareNodes = useMemo(() => compareIds.map((id) => nodeMap.get(id)!).filter(Boolean), [compareIds, nodeMap]);
   const selectedNode = selectedId ? nodeMap.get(selectedId) : null;
+
+  function toggleCompare(id: string) {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id);
+      if (prev.length >= 5) return prev;
+      return [...prev, id];
+    });
+  }
 
   useEffect(() => {
     selectedRef.current = selectedId;
@@ -1771,9 +1785,18 @@ export function UniverseMap() {
   useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
+    const canvas = canvasRef.current;
     const resize = () => {
       const rect = shell.getBoundingClientRect();
       setSize({ width: rect.width, height: rect.height });
+      // 立即修复 canvas 尺寸，防止 SSR 默认 300x150
+      if (canvas) {
+        const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+        canvas.width = Math.ceil(rect.width * dpr);
+        canvas.height = Math.ceil(rect.height * dpr);
+        canvas.style.width = `${rect.width}px`;
+        canvas.style.height = `${rect.height}px`;
+      }
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -1796,10 +1819,6 @@ export function UniverseMap() {
     if (!canvas || !ctx) return;
 
     const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
-    canvas.width = Math.ceil(size.width * dpr);
-    canvas.height = Math.ceil(size.height * dpr);
-    canvas.style.width = `${size.width}px`;
-    canvas.style.height = `${size.height}px`;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     let last = performance.now();
@@ -3031,8 +3050,17 @@ export function UniverseMap() {
               <span>AI RESOURCE</span>
               <span>{typeLabels[selectedNode.type]}</span>
             </div>
-            <div className="info-heading">
+            <div className="info-heading detail-heading-row">
               <h1>{selectedNode.name}</h1>
+              <button
+                className={`compare-toggle${compareIds.includes(selectedId!) ? " active" : ""}`}
+                type="button"
+                onClick={() => toggleCompare(selectedId!)}
+                aria-label={compareIds.includes(selectedId!) ? "移出对比" : "加入对比"}
+              >
+                <span className="compare-icon">{compareIds.includes(selectedId!) ? "✓" : "+"}</span>
+                <span className="compare-label">对比</span>
+              </button>
             </div>
             <div className="info-meta">
               <div>
@@ -3092,6 +3120,101 @@ export function UniverseMap() {
           </>
         )}
       </section>
+
+      {/* 对比光束 */}
+      {compareIds.length > 0 && (
+        <div className={`compare-beam${compareIds.length >= 2 ? " has-multiple" : ""}`} aria-label="对比栏">
+          <div className="compare-beam-glow" />
+          <div className="compare-beam-stars">
+            {compareIds.map((id) => {
+              const node = nodeMap.get(id);
+              if (!node) return null;
+              return (
+                <button
+                  key={id}
+                  className={`compare-star-chip${selectedId === id ? " is-current" : ""}`}
+                  type="button"
+                  onClick={() => toggleCompare(id)}
+                  aria-label={`移出 ${node.name}`}
+                >
+                  <span className="compare-star-dot" style={{ background: `radial-gradient(circle at 30% 30%, ${starColor(node)}, rgba(60,110,255,0.6))` }} />
+                  <span className="compare-star-name">{node.name}</span>
+                </button>
+              );
+            })}
+          </div>
+          <button
+            className={`compare-launch${compareIds.length >= 2 ? " ready" : ""}`}
+            type="button"
+            disabled={compareIds.length < 2}
+            onClick={() => setCompareOpen(true)}
+            aria-label="打开对比"
+          >
+            <span className="compare-arrow">▲</span>
+            <span className="compare-launch-label">对比</span>
+          </button>
+        </div>
+      )}
+
+      {/* 对比窗口 */}
+      {compareOpen && (
+        <>
+          <div className="compare-overlay" onClick={() => setCompareOpen(false)} />
+          <div className="compare-window">
+            <div className="compare-window-header">
+              <h2>★ 对比 · {compareNodes.length} 个星体</h2>
+              <button className="compare-close" type="button" onClick={() => setCompareOpen(false)} aria-label="关闭对比">
+                ✕
+              </button>
+            </div>
+            <div className="compare-grid" style={{ gridTemplateColumns: `repeat(${compareNodes.length}, 1fr)` }}>
+              {/* 名称行 */}
+              {compareNodes.map((node) => (
+                <div key={`name-${node.id}`} className="compare-cell compare-name-cell">
+                  <span className="compare-star-dot-lg" style={{ background: `radial-gradient(circle at 30% 30%, ${starColor(node)}, rgba(60,110,255,0.5))` }} />
+                  <strong>{node.name}</strong>
+                  <small>{typeLabels[node.type]} · {node.galaxy}</small>
+                </div>
+              ))}
+              {/* 总结 */}
+              {compareNodes.map((node) => (
+                <div key={`summary-${node.id}`} className="compare-cell compare-summary-cell">
+                  <p>{node.summary}</p>
+                </div>
+              ))}
+              {/* 能力标签 */}
+              {compareNodes.map((node) => (
+                <div key={`caps-${node.id}`} className="compare-cell compare-caps-cell">
+                  {node.capabilities.map((c) => (
+                    <span key={c} className="compare-cap-tag">{c}</span>
+                  ))}
+                </div>
+              ))}
+              {/* 适合 */}
+              {compareNodes.map((node) => (
+                <div key={`best-${node.id}`} className="compare-cell compare-field-cell">
+                  <dt>最适合</dt>
+                  <dd>{node.bestFor}</dd>
+                </div>
+              ))}
+              {/* 优势 */}
+              {compareNodes.map((node) => (
+                <div key={`pros-${node.id}`} className="compare-cell compare-pros-cell">
+                  <dt>▲ 优势</dt>
+                  {node.pros.map((p) => <dd key={p}>{p}</dd>)}
+                </div>
+              ))}
+              {/* 短板 */}
+              {compareNodes.map((node) => (
+                <div key={`cons-${node.id}`} className="compare-cell compare-cons-cell">
+                  <dt>▼ 短板</dt>
+                  {node.cons.map((c) => <dd key={c}>{c}</dd>)}
+                </div>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
 
       <footer className="map-readout">
         <span>{nodes.length} AI-Galaxy stars</span>
