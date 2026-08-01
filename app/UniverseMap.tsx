@@ -83,7 +83,7 @@ const GRID_WAVE_PERIOD = 20;
 const HOME_ZOOM = 0.92;
 const DETAIL_EXIT_ZOOM = HOME_ZOOM + 0.06;
 const DETAIL_ENTRY_ZOOM = 2.12;
-const DETAIL_SNAP_OUT_ZOOM = DETAIL_ENTRY_ZOOM - 0.22;
+const DETAIL_SNAP_OUT_ZOOM = DETAIL_ENTRY_ZOOM - 0.65;
 
 const typeLabels: Record<EntityType, string> = {
   model: "模型",
