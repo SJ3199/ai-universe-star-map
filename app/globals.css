@@ -166,7 +166,7 @@ button {
 .lens-bar {
   position: absolute;
   right: 72px;
-  top: 74px;
+  bottom: 72px;
   z-index: 4;
   display: flex;
   flex-wrap: wrap;
