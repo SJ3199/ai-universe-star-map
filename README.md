@@ -22,7 +22,7 @@ backend-connected catalog.
 - Full-screen star map with slow spatial drift.
 - Intro space-travel animation when the page opens.
 - Canvas-rendered 3D-like star field and horizontal galaxy plane.
-- 44 AI stars and 42 relation lines in the current prototype.
+- 73 AI stars and 42 relation lines in the current prototype.
 - Search and category lenses for models, applications, platforms, coding,
   multimodal, image, video, and agents.
 - Click a star to smoothly aim and zoom into its detail state.
@@ -99,6 +99,10 @@ in the same place for every user.
 - Selecting a category reveals the names of matching stars.
 - Clicking the About `?` opens and closes the site information panel.
 
+## Live Site
+
+🔗 **https://ai-galaxy.shaojiang3199.workers.dev**
+
 ## Deployment Notes
 
 This repository can be uploaded to GitHub as-is. Do not commit generated or
@@ -142,7 +146,7 @@ AI-Galaxy 是一个交互式 AI 生态星图。AI 模型、应用和平台以星
 
 ### 当前数据规模
 
-- 97 颗 AI 星体（模型、应用、Agent、视频、图像、音频等）
+- 73 颗 AI 星体（模型、应用、Agent、视频、图像、音频等）
 - 42 条关系连线
 - 覆盖 OpenAI、Google、Meta、Anthropic、字节跳动、阿里巴巴、腾讯、快手等国内外主要 AI 玩家
 
