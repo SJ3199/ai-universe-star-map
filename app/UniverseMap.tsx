@@ -3109,16 +3109,19 @@ export function UniverseMap() {
       if (detailSwitchTimerRef.current) window.clearTimeout(detailSwitchTimerRef.current);
       detailSwitchTimerRef.current = null;
       setDetailSwitching(false);
+      setSelectedId(node.id);
     } else if (selectedRef.current && selectedRef.current !== node.id) {
+      // Start switching animation on old content first
       detailSwitchRef.current = { from: selectedRef.current, to: node.id, startedAt: performance.now() };
       if (detailSwitchTimerRef.current) window.clearTimeout(detailSwitchTimerRef.current);
       setDetailSwitching(true);
+      // Switch to new content only after the fade-out animation completes (~260ms)
       detailSwitchTimerRef.current = window.setTimeout(() => {
+        setSelectedId(node.id);
         setDetailSwitching(false);
         detailSwitchTimerRef.current = null;
-      }, 680);
+      }, 260);
     }
-    setSelectedId(node.id);
     lastSelectedRef.current = node.id;
     aimCameraAtNode(node);
     setDetailOpen(true);

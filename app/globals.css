@@ -287,14 +287,12 @@ button {
 }
 
 .detail-panel.is-switching {
-  animation: detail-panel-switch 680ms ease both;
+  animation: detail-panel-switch 260ms ease forwards;
 }
 
 @keyframes detail-panel-switch {
   0% { opacity: 1; transform: translateX(0); }
-  38% { opacity: 0; transform: translateX(-10px); }
-  58% { opacity: 0; transform: translateX(10px); }
-  100% { opacity: 1; transform: translateX(0); }
+  100% { opacity: 0; transform: translateX(-12px); }
 }
 
 .detail-panel .panel-close {
