@@ -124,6 +124,52 @@ configuration is already present in the repository; review `vite.config.ts`,
 - Graph rendering references: https://cosmograph.app/docs-general/
 - Graph rendering references: https://www.sigmajs.org/
 
+---
+
+## 中文说明 / Chinese
+
+AI-Galaxy 是一个交互式 AI 生态星图。AI 模型、应用和平台以星辰的形式分布在可导航的 3D 空间中，彼此之间的所有权、竞争、集成、相似和构建关系以连线展示。
+
+### 核心特性
+
+- **全屏星图**：慢速空间漂移，营造沉浸感
+- **开场穿梭动画**：初次打开时的太空旅行效果
+- **Canvas 2D 渲染**：模拟 3D 星空和水平星系平面
+- **星体探索**：点击任意星辰平滑聚焦，查看详细信息
+- **搜索与分类**：支持按名称搜索，按模型/应用/平台/编程/多模态/图像/视频/代理筛选
+- **互动操控**：支持拖拽旋转、滚轮缩放，缩放到一定程度返回星云视图
+- **关系可视化**：展示超过 70 条星辰之间的关联关系
+
+### 当前数据规模
+
+- 97 颗 AI 星体（模型、应用、Agent、视频、图像、音频等）
+- 42 条关系连线
+- 覆盖 OpenAI、Google、Meta、Anthropic、字节跳动、阿里巴巴、腾讯、快手等国内外主要 AI 玩家
+
+### 技术栈
+
+- Next.js / React
+- TypeScript
+- Canvas 2D API
+- Vinext / Vite
+
+### 本地运行
+
+```bash
+npm install
+npm run dev
+```
+
+访问 `http://localhost:3000/`
+
+### 开发者
+
+- 开发者：MajorSam
+- GitHub：https://github.com/SJ3199
+- 参考：Google 100,000 Stars、AI Agents Map
+
+---
+
 ## Future Work
 
 - Move node and relation data into a versioned JSON or database source.
