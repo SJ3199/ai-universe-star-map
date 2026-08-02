@@ -1,4 +1,4 @@
-# AI-Galaxy · AI 生态星图
+# AI-Galaxy · AI 生态星图 🚀
 
 [English](#english) | [中文](#中文)
 
