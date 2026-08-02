@@ -151,7 +151,7 @@ AI-Galaxy is an interactive AI ecosystem map. AI models, applications, and platf
 ```bash
 npm install
 npm run dev
-# → http://localhost:3000/
+# → http://localhost:3000/  (or open live: https://ai-galaxy.shaojiang3199.workers.dev)
 ```
 
 ### Build
