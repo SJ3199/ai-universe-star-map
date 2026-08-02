@@ -3039,7 +3039,7 @@ export function UniverseMap() {
             <div className="info-meta">
               <div>
                 <small>开发时间</small>
-                <strong>@2026</strong>
+                <strong>© 2026</strong>
               </div>
               <div>
                 <small>开发人员</small>
@@ -3244,7 +3244,7 @@ export function UniverseMap() {
         <span>{relations.length} relation lines</span>
       </footer>
       <div className="site-credits">
-        <span>@2026 MajorSam</span>
+        <span>© 2026 MajorSam</span>
         <span>参考 100,000 Stars · AI Agents Map · Cosmograph · Sigma.js</span>
         <a href="https://github.com/SJ3199" target="_blank" rel="noreferrer" aria-label="SJ3199 GitHub">
           <svg viewBox="0 0 24 24" aria-hidden="true">
