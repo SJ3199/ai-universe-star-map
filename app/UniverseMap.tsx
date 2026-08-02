@@ -1782,6 +1782,27 @@ export function UniverseMap() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // ESC: clear compare + close detail + close compare window → back to nebula
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      // close compare window first
+      if (compareOpen) {
+        setCompareOpen(false);
+        return;
+      }
+      // then clear compare list + close detail
+      if (compareIds.length > 0 || selectedId) {
+        setCompareIds([]);
+        setSelectedId(null);
+        setDetailOpen(false);
+        return;
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [compareOpen, compareIds.length, selectedId]);
+
   useEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
@@ -3057,9 +3078,9 @@ export function UniverseMap() {
                 type="button"
                 onClick={() => toggleCompare(selectedId!)}
                 aria-label={compareIds.includes(selectedId!) ? "移出对比" : "加入对比"}
+                title={compareIds.includes(selectedId!) ? "移出对比" : "加入对比"}
               >
-                <span className="compare-icon">{compareIds.includes(selectedId!) ? "✓" : "+"}</span>
-                <span className="compare-label">对比</span>
+                {compareIds.includes(selectedId!) ? "✓" : "+"}
               </button>
             </div>
             <div className="info-meta">
@@ -3122,9 +3143,9 @@ export function UniverseMap() {
       </section>
 
       {/* 对比光束 */}
-      {compareIds.length > 0 && (
-        <div className={`compare-beam${compareIds.length >= 2 ? " has-multiple" : ""}`} aria-label="对比栏">
-          <div className="compare-beam-glow" />
+      <div className={`compare-beam${compareIds.length > 0 ? " visible" : ""}${compareIds.length >= 2 ? " has-multiple" : ""}`} aria-label="对比栏">
+        {compareIds.length > 0 && (
+          <>
           <div className="compare-beam-stars">
             {compareIds.map((id) => {
               const node = nodeMap.get(id);
@@ -3153,8 +3174,9 @@ export function UniverseMap() {
             <span className="compare-arrow">▲</span>
             <span className="compare-launch-label">对比</span>
           </button>
-        </div>
-      )}
+          </>
+        )}
+      </div>
 
       {/* 对比窗口 */}
       {compareOpen && (
@@ -3173,7 +3195,15 @@ export function UniverseMap() {
                 <div key={`name-${node.id}`} className="compare-cell compare-name-cell">
                   <span className="compare-star-dot-lg" style={{ background: `radial-gradient(circle at 30% 30%, ${starColor(node)}, rgba(60,110,255,0.5))` }} />
                   <strong>{node.name}</strong>
-                  <small>{typeLabels[node.type]} · {node.galaxy}</small>
+                  <span className="compare-type-badge">{typeLabels[node.type]}</span>
+                  <small>{node.galaxy}</small>
+                </div>
+              ))}
+              {/* 最适合 — 强调 */}
+              {compareNodes.map((node) => (
+                <div key={`best-${node.id}`} className="compare-cell compare-best-cell">
+                  <dt>⭐ 最适合</dt>
+                  <dd>{node.bestFor}</dd>
                 </div>
               ))}
               {/* 总结 */}
@@ -3188,13 +3218,6 @@ export function UniverseMap() {
                   {node.capabilities.map((c) => (
                     <span key={c} className="compare-cap-tag">{c}</span>
                   ))}
-                </div>
-              ))}
-              {/* 适合 */}
-              {compareNodes.map((node) => (
-                <div key={`best-${node.id}`} className="compare-cell compare-field-cell">
-                  <dt>最适合</dt>
-                  <dd>{node.bestFor}</dd>
                 </div>
               ))}
               {/* 优势 */}
